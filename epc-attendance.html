@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SiteWatch — Attendance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal/2.38.3/msal-browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#12161B; --panel:#1A2027; --panel-2:#212A33; --border:#2C3540;
+    --text:#E7EBEF; --text-dim:#8D98A6; --accent:#E8622C; --accent-soft:rgba(232,98,44,0.14);
+    --ok:#4E9E6E; --warn:#E0A83C; --bad:#D6415A; --info:#5B9BD5;
+    --font-display:'Oswald',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:var(--font-body); height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  #app{ display:flex; flex-direction:column; height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:14px; padding:0 18px; height:58px; flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:26px; height:26px; background:var(--accent); clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); flex:0 0 auto; }
+  .brand-text{ font-family:var(--font-display); font-weight:600; font-size:18px; letter-spacing:0.5px; }
+  .brand-text small{ display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); font-weight:400; letter-spacing:1px; }
+  .topbar-spacer{ flex:1; }
+  select, input, textarea{ font-family:var(--font-body); background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px; }
+  select:focus, input:focus, textarea:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .conn-pill{ display:flex; align-items:center; gap:7px; font-family:var(--font-mono); font-size:11px; padding:6px 10px; border-radius:20px; border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); }
+  .conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .conn-dot.on{ background:var(--ok); }
+  .btn{ font-family:var(--font-body); font-weight:600; font-size:13px; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; transition:filter .12s ease; white-space:nowrap; }
+  .btn:hover{ filter:brightness(1.12); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn-accent{ background:var(--accent); color:#160D08; }
+  .btn-ghost{ background:transparent; color:var(--text-dim); border:1px solid var(--border); }
+  .btn-sm{ padding:5px 10px; font-size:12px; }
+  .btn-icon{ background:transparent; color:var(--text-dim); border:1px solid var(--border); width:34px; height:34px; border-radius:6px; font-size:15px; }
+
+  .tabs{ display:flex; gap:2px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--border); flex:0 0 auto; overflow-x:auto; }
+  .tab{ padding:12px 16px; font-size:13px; font-weight:600; color:var(--text-dim); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tab:hover{ color:var(--text); }
+  .tab.active{ color:var(--accent); border-bottom-color:var(--accent); }
+
+  .content{ flex:1; overflow-y:auto; padding:20px; }
+  .toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .toolbar .grow{ flex:1; min-width:160px; }
+
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  .grid-summary{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .stat .num{ font-family:var(--font-display); font-size:28px; font-weight:600; color:var(--accent); }
+  .stat .lbl{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; padding:8px 10px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  tbody td{ padding:9px 10px; border-bottom:1px solid var(--border); }
+  tbody tr:hover{ background:var(--panel-2); }
+  .num-cell{ font-family:var(--font-mono); text-align:right; }
+  .pill{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); }
+  .pill-oncat{ color:var(--info); border-color:var(--info); }
+  .pill-seccat{ color:var(--accent); border-color:var(--accent); }
+  .pill-contcat{ color:var(--warn); border-color:var(--warn); }
+  .pill-present{ color:var(--ok); border-color:var(--ok); }
+  .pill-absent{ color:var(--bad); border-color:var(--bad); }
+
+  .roster-row{ display:grid; grid-template-columns:1fr 90px 90px 90px 1fr; gap:10px; align-items:center; padding:10px; border-bottom:1px solid var(--border); }
+  .roster-row:last-child{ border-bottom:none; }
+  .roster-name{ font-weight:600; font-size:13px; }
+  .roster-sub{ font-size:11px; color:var(--text-dim); font-family:var(--font-mono); }
+  .toggle{ display:flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; width:fit-content; }
+  .toggle button{ border:none; background:var(--panel-2); color:var(--text-dim); padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+  .toggle button.on-present{ background:var(--ok); color:#0C1410; }
+  .toggle button.on-absent{ background:var(--bad); color:#fff; }
+  .time-inputs{ display:flex; gap:6px; align-items:center; }
+  .time-inputs input{ width:88px; padding:5px 7px; font-size:12px; }
+  .roster-reason input{ width:100%; padding:6px 8px; font-size:12px; }
+  .category-header{ font-family:var(--font-mono); font-size:11px; letter-spacing:1px; color:var(--text-dim); text-transform:uppercase; padding:14px 10px 6px; }
+
+  .overlay{ position:fixed; inset:0; background:rgba(6,8,10,0.6); display:none; align-items:stretch; justify-content:flex-end; z-index:50; }
+  .overlay.show{ display:flex; }
+  .overlay.center-mode{ justify-content:center; align-items:center; }
+  .panel{ width:min(520px,96vw); background:var(--panel); border-left:1px solid var(--border); height:100%; overflow-y:auto; padding:22px 24px 40px; position:relative; }
+  .panel.center{ width:min(440px,92vw); border-left:none; border-radius:10px; border:1px solid var(--border); height:auto; max-height:88vh; }
+  .panel h2{ font-family:var(--font-display); font-size:20px; font-weight:600; margin-bottom:4px; }
+  .panel .sub{ color:var(--text-dim); font-size:12.5px; margin-bottom:20px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12px; color:var(--text-dim); margin-bottom:5px; font-weight:500; }
+  .field select, .field input, .field textarea{ width:100%; }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .panel-actions{ display:flex; gap:10px; margin-top:22px; }
+  .close-x{ position:absolute; top:16px; right:16px; }
+  .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:60px 20px; color:var(--text-dim); text-align:center; }
+  .empty-state .glyph{ font-size:32px; opacity:0.4; }
+  .banner{ background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent); font-size:12px; padding:8px 20px; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .banner b{ font-weight:600; }
+  .desc-block{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:12px; font-size:11.5px; line-height:1.6; }
+  .status-badge{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); }
+  .status-Active{ color:var(--ok); border-color:var(--ok); }
+  .status-Inactive{ color:var(--text-dim); }
+  code{ font-family:var(--font-mono); background:var(--panel-2); padding:1px 5px; border-radius:3px; font-size:11.5px; }
+  .site-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px; border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+  .site-row-main{ font-weight:600; font-size:13.5px; }
+  .site-row-sub{ font-family:var(--font-mono); font-size:11px; color:var(--text-dim); margin-top:2px; }
+  .site-status-pill{ font-family:var(--font-mono); font-size:10px; padding:3px 9px; border-radius:10px; border:1px solid var(--border); }
+  .site-status-Planning{ color:var(--text-dim); }
+  .site-status-Construction{ color:var(--warn); border-color:var(--warn); }
+  .site-status-O-M{ color:#5B9BD5; border-color:#5B9BD5; }
+  .site-status-Handed-Over{ color:var(--ok); border-color:var(--ok); }
+
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:5px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+
+  .print-header{ display:none; }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #printArea, #printArea *{ visibility:visible; }
+    #printArea{ position:absolute; left:0; top:0; width:100%; padding:10px 0; }
+    .no-print{ display:none !important; }
+    body{ background:#fff; color:#111; overflow:visible; }
+    .stat, .card{ border:1px solid #999; background:#fff; break-inside:avoid; }
+    .stat .num{ color:#111; }
+    thead th{ background:#fff; color:#333; border-bottom:1px solid #999; }
+    tbody td{ border-bottom:1px solid #ddd; }
+    .print-header{ display:block; margin-bottom:16px; }
+    .print-header .t{ font-family:var(--font-display); font-size:20px; font-weight:600; color:#111; }
+    .print-header .s{ font-family:var(--font-mono); font-size:11px; color:#555; margin-top:4px; }
+  }
+
+  @media (max-width:760px){
+    .roster-row{ grid-template-columns:1fr; gap:6px; }
+    .row2{ grid-template-columns:1fr; }
+    table, thead, tbody, th, td, tr{ display:block; }
+    thead{ display:none; }
+    tbody tr{ margin-bottom:10px; border:1px solid var(--border); border-radius:8px; }
+    tbody td{ display:flex; justify-content:space-between; border-bottom:1px solid var(--border); }
+    tbody td::before{ content:attr(data-label); font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">SITEWATCH<small>ATTENDANCE · EPC SITE OPS</small></div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="conn-pill" id="connPill"><span class="conn-dot" id="connDot"></span><span id="connLabel">Demo mode</span></div>
+    <button class="btn btn-ghost" id="connectBtn">Connect OneDrive</button>
+    <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+
+  <div class="banner" id="demoBanner">
+    <span>●</span> <b>Demo Mode</b> — data stored locally for this preview only. Host this file at a real URL and connect OneDrive (⚙) to sync across sites and corporate office.
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="summary">Today's Summary</div>
+    <div class="tab" data-tab="mark">Mark Attendance</div>
+    <div class="tab" data-tab="visitors">Visitor / Guest Log</div>
+    <div class="tab" data-tab="roster">Personnel Roster</div>
+    <div class="tab" data-tab="sites">Sites</div>
+    <div class="tab" data-tab="reports">Reports</div>
+  </div>
+
+  <div class="content" id="content"></div>
+</div>
+
+<!-- Add/Edit Person panel -->
+<div class="overlay" id="personOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="personFormTitle">Add Personnel</h2>
+    <div class="sub">On-roll, security and contractual staff assigned to a site.</div>
+    <form id="personForm">
+      <div class="row2">
+        <div class="field"><label>Full name *</label><input type="text" id="pName" required></div>
+        <div class="field"><label>Employee / ID code *</label><input type="text" id="pCode" required placeholder="e.g. EMP-1042"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Category *</label>
+          <select id="pCategory" required>
+            <option>On-roll</option><option>Security</option><option>Contractual</option>
+          </select>
+        </div>
+        <div class="field"><label>Designation</label><input type="text" id="pDesignation" placeholder="e.g. Site Engineer, Guard, Rigger"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Assigned site *</label><select id="pSite" required></select></div>
+        <div class="field"><label>Contact number</label><input type="tel" id="pContact" placeholder="10-digit mobile"></div>
+      </div>
+      <div class="field"><label>Status</label>
+        <select id="pStatus"><option>Active</option><option>Inactive</option></select>
+      </div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save personnel</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Upload Personnel panel -->
+<div class="overlay" id="bulkUploadOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Bulk Upload Personnel</h2>
+    <div class="sub">Upload an Excel (.xlsx) or CSV file with columns: <code>Name, Code, Category, Designation, Site Code, Contact, Status</code>. Category must be On-roll, Security, or Contractual. Existing personnel are matched and updated by Code; new codes are added.</div>
+    <div class="field">
+      <label>Select file</label>
+      <input type="file" id="bulkFileInput" accept=".xlsx,.xls,.csv">
+    </div>
+    <div id="bulkPreview"></div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-accent" id="bulkImportBtn" style="display:none;">Import rows</button>
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Visitor panel -->
+<div class="overlay" id="visitorOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Log Visitor / Guest</h2>
+    <div class="sub">Vendors, government officials, customers, guests, corporate office visitors.</div>
+    <form id="visitorForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="vSite" required></select></div>
+        <div class="field"><label>Category *</label>
+          <select id="vCategory" required>
+            <option>Vendor</option><option>Govt Official</option><option>Customer</option><option>Guest</option><option>Corporate Visitor</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Name *</label><input type="text" id="vName" required></div>
+        <div class="field"><label>Organization</label><input type="text" id="vOrg"></div>
+      </div>
+      <div class="field"><label>Purpose of visit</label><input type="text" id="vPurpose"></div>
+      <div class="row2">
+        <div class="field"><label>Entry time *</label><input type="time" id="vEntry" required></div>
+        <div class="field"><label>Exit time (leave blank if still on site)</label><input type="time" id="vExit"></div>
+      </div>
+      <div class="field"><label>Escorted by</label><input type="text" id="vEscort" placeholder="Name of site staff accompanying"></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save entry</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Site Add/Edit Form -->
+<div class="overlay center-mode" id="siteFormOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="siteFormTitle">Add Site</h2>
+    <form id="siteForm">
+      <div class="field"><label>Site name *</label><input type="text" id="sName" required placeholder="e.g. Solar Park — Site C"></div>
+      <div class="row2">
+        <div class="field"><label>Site code *</label><input type="text" id="sCode" required placeholder="e.g. SPC"></div>
+        <div class="field"><label>Type *</label><select id="sType" required></select></div>
+      </div>
+      <div class="field"><label>Location (state / city)</label><input type="text" id="sLocation" placeholder="e.g. Bhopal, Madhya Pradesh"></div>
+      <div class="row2">
+        <div class="field"><label>Latitude</label><input type="text" id="sLat" placeholder="e.g. 23.2599"></div>
+        <div class="field"><label>Longitude</label><input type="text" id="sLng" placeholder="e.g. 77.4126"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Status *</label><select id="sStatus" required></select></div>
+        <div class="field" id="handoverDateField" style="display:none;"><label>Handover date</label><input type="date" id="sHandoverDate"></div>
+      </div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save site</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay center-mode" id="settingsOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>OneDrive Connection</h2>
+    <div class="sub">Uses the same shared app folder as the Incident Reporting module, so data stays linked.</div>
+    <div class="field"><label>Azure AD App (client) ID</label><input type="text" id="cfgClientId"></div>
+    <div class="field"><label>Tenant ID (or "common")</label><input type="text" id="cfgTenantId"></div>
+    <div class="field"><label>Shared drive ID (optional)</label><input type="text" id="cfgDriveId"></div>
+    <div class="desc-block">This page must be hosted at a real URL for Microsoft sign-in to work, and that URL registered as a redirect URI on the Azure AD app.</div>
+    <div class="panel-actions">
+      <button class="btn btn-accent" id="saveSettingsBtn">Save settings</button>
+      <button class="btn btn-ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  clientId: "", tenantId: "common", driveId: "",
+  appFolder: "Apps/EPC-SiteManagement",
+  redirectUri: window.location.origin + window.location.pathname
+};
+
+let SITES = [
+  { id:"site-a", name:"Solar Park — Site A", code:"SPA", type:"Solar", location:"Anantapur, Andhra Pradesh", lat:17.6868, lng:83.2185, status:"Construction", handoverDate:"" },
+  { id:"site-b", name:"Solar Park — Site B", code:"SPB", type:"Solar", location:"Jodhpur, Rajasthan", lat:26.9124, lng:70.9083, status:"O&M", handoverDate:"" },
+  { id:"tt-north", name:"Telecom Towers — North Cluster", code:"TTN", type:"Telecom", location:"Delhi NCR", lat:28.7041, lng:77.1025, status:"Construction", handoverDate:"" },
+  { id:"tt-south", name:"Telecom Towers — South Cluster", code:"TTS", type:"Telecom", location:"Chennai, Tamil Nadu", lat:13.0827, lng:80.2707, status:"O&M", handoverDate:"" }
+];
+const SITE_TYPES = ["Solar","Telecom","Railway Kavach"];
+const SITE_STATUSES = ["Planning","Construction","O&M","Handed Over"];
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+
+/* ===================== STATE ===================== */
+let state = {
+  personnel: [], attendance: [], visitors: [],
+  activeTab: 'summary', connected: false,
+  markSite: SITES[0].id, markDate: todayStr(),
+  editingPersonId: null,
+  graph: {}
+};
+
+/* ===================== STORAGE ADAPTER ===================== */
+const DemoAdapter = {
+  async load(key){ try{ const r = await window.storage.get(key,false); return r ? JSON.parse(r.value) : null; }catch(e){ return null; } },
+  async save(key, val){ try{ await window.storage.set(key, JSON.stringify(val), false); }catch(e){ console.warn('save failed',key,e); } }
+};
+const OneDriveAdapter = {
+  async ensureAppFolder(){
+    const base = state.graph.driveBase; const parts = CONFIG.appFolder.split('/'); let current='';
+    for(const part of parts){
+      current = current ? current+'/'+part : part;
+      try{ await graphFetch(`${base}/root:/${current}`); }
+      catch(e){
+        const parent = current.includes('/') ? current.split('/').slice(0,-1).join('/') : '';
+        const parentUrl = parent ? `${base}/root:/${parent}:/children` : `${base}/root/children`;
+        await graphFetch(parentUrl, 'POST', { name:part, folder:{}, "@microsoft.graph.conflictBehavior":"replace" });
+      }
+    }
+  },
+  async load(key){
+    try{ await this.ensureAppFolder(); return await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`); }
+    catch(e){ return null; }
+  },
+  async save(key, val){
+    await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`, 'PUT', val, true);
+  }
+};
+function adapter(){ return state.connected ? OneDriveAdapter : DemoAdapter; }
+
+async function graphFetch(url, method='GET', body=null, isRaw=false){
+  const token = await getAccessToken();
+  const headers = { Authorization:`Bearer ${token}` };
+  let payload;
+  if(body!==null){ headers['Content-Type']='application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(url,{ method, headers, body:payload });
+  if(!res.ok) throw new Error(`Graph error ${res.status}`);
+  if(method==='GET' && !isRaw) return null;
+  const text = await res.text();
+  try{ return JSON.parse(text); }catch(e){ return text; }
+}
+async function getAccessToken(){
+  const app = state.graph.msalApp, account = state.graph.account;
+  const request = { scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account };
+  try{ return (await app.acquireTokenSilent(request)).accessToken; }
+  catch(e){ return (await app.acquireTokenPopup(request)).accessToken; }
+}
+async function connectOneDrive(){
+  if(typeof msal === 'undefined'){ alert("Microsoft sign-in library did not load (expected inside the Claude preview). Host this file at a real URL to enable OneDrive sign-in."); return; }
+  if(!CONFIG.clientId){ openModal('settingsOverlay'); return; }
+  try{
+    const app = new msal.PublicClientApplication({ auth:{ clientId:CONFIG.clientId, authority:`https://login.microsoftonline.com/${CONFIG.tenantId||'common'}`, redirectUri:CONFIG.redirectUri }, cache:{ cacheLocation:"sessionStorage" } });
+    await app.initialize();
+    let account = null;
+    const existing = app.getAllAccounts();
+    if(existing.length){
+      try{ const silent = await app.acquireTokenSilent({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account: existing[0] }); account = silent.account; }
+      catch(silentErr){ /* fall through to popup */ }
+    }
+    if(!account){
+      const loginResp = await app.loginPopup({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"] });
+      account = loginResp.account;
+    }
+    state.graph.msalApp = app; state.graph.account = account;
+    state.graph.driveBase = CONFIG.driveId ? `https://graph.microsoft.com/v1.0/drives/${CONFIG.driveId}` : `https://graph.microsoft.com/v1.0/me/drive`;
+    state.connected = true; updateConnPill();
+    if(window.parent !== window) window.parent.postMessage({ type:'sitewatch-connected' }, '*');
+    await loadAll(); refreshSiteSelects(); renderTab();
+  }catch(e){ console.error(e); alert("OneDrive sign-in failed: "+e.message); }
+}
+
+window.addEventListener('message', (ev) => {
+  if(!ev.data || typeof ev.data !== 'object') return;
+  if(ev.data.type === 'sitewatch-config'){
+    if(ev.data.clientId) CONFIG.clientId = ev.data.clientId;
+    if(ev.data.tenantId) CONFIG.tenantId = ev.data.tenantId;
+    if(ev.data.driveId) CONFIG.driveId = ev.data.driveId;
+  }
+  if(ev.data.type === 'sitewatch-connect' && !state.connected){ connectOneDrive(); }
+});
+
+/* ===================== DATA HELPERS ===================== */
+function el(id){ return document.getElementById(id); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function siteName(id){ const s=SITES.find(x=>x.id===id); return s?s.name:id; }
+function siteCode(id){ const s=SITES.find(x=>x.id===id); return s?s.code:''; }
+function uid(prefix){ return prefix+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+
+function defaultShift(category){ return category==='Security' ? {entry:'06:00', exit:'18:00'} : {entry:'09:00', exit:'18:00'}; }
+
+function attendanceFor(siteId, date){
+  return state.attendance.filter(a => a.siteId===siteId && a.date===date);
+}
+function attendanceRecord(personId, date){
+  return state.attendance.find(a => a.personId===personId && a.date===date);
+}
+
+/* ===================== SEED ===================== */
+function seedIfEmpty(){
+  if(state.personnel.length===0){
+    state.personnel = [
+      { id:uid('p'), name:'Ramesh Naidu', code:'EMP-1001', category:'On-roll', designation:'Site Engineer', siteId:'site-a', contact:'9876500001', status:'Active' },
+      { id:uid('p'), name:'Lakshmi Devi', code:'EMP-1002', category:'On-roll', designation:'Site Supervisor', siteId:'site-a', contact:'9876500002', status:'Active' },
+      { id:uid('p'), name:'Suresh Yadav', code:'SEC-2001', category:'Security', designation:'Security Guard (Day)', siteId:'site-a', contact:'9876500003', status:'Active' },
+      { id:uid('p'), name:'Manoj Kumar', code:'SEC-2002', category:'Security', designation:'Security Guard (Night)', siteId:'site-a', contact:'9876500004', status:'Active' },
+      { id:uid('p'), name:'Venkatesh R', code:'CON-3001', category:'Contractual', designation:'Rigger', siteId:'site-a', contact:'9876500005', status:'Active' },
+      { id:uid('p'), name:'Farhan Ali', code:'CON-3002', category:'Contractual', designation:'Welder', siteId:'tt-north', contact:'9876500006', status:'Active' },
+      { id:uid('p'), name:'Deepak Singh', code:'EMP-1003', category:'On-roll', designation:'Project Manager', siteId:'tt-north', contact:'9876500007', status:'Active' },
+      { id:uid('p'), name:'Ashok Reddy', code:'SEC-2003', category:'Security', designation:'Security Guard (Day)', siteId:'tt-north', contact:'9876500008', status:'Active' }
+    ];
+  }
+  if(state.attendance.length===0){
+    const today = todayStr();
+    state.attendance = state.personnel
+      .filter(p => p.siteId==='site-a')
+      .map(p => ({ id:uid('att'), personId:p.id, siteId:p.siteId, date:today, present:true, reason:'', entryTime:defaultShift(p.category).entry, exitTime:defaultShift(p.category).exit, markedBy:'Amit Verma, PM', updatedAt:new Date().toISOString() }));
+  }
+  if(state.visitors.length===0){
+    state.visitors = [
+      { id:uid('v'), siteId:'site-a', category:'Vendor', name:'K. Srinivas', org:'Apex Cable Suppliers', purpose:'Cable delivery inspection', entryTime:'10:15', exitTime:'11:40', escortedBy:'Lakshmi Devi', date:todayStr() }
+    ];
+  }
+}
+
+async function loadAll(){
+  const a = adapter();
+  const savedSites = await a.load('sites');
+  if(savedSites && savedSites.length) SITES = savedSites;
+  state.personnel = (await a.load('personnel')) || [];
+  state.attendance = (await a.load('attendance')) || [];
+  state.visitors = (await a.load('visitors')) || [];
+  seedIfEmpty();
+  await persistAll();
+}
+async function persistAll(){
+  const a = adapter();
+  await a.save('sites', SITES);
+  await a.save('personnel', state.personnel);
+  await a.save('attendance', state.attendance);
+  await a.save('visitors', state.visitors);
+}
+
+/* ===================== RENDER: TABS ===================== */
+function renderTab(){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===state.activeTab));
+  if(state.activeTab==='summary') renderSummary();
+  else if(state.activeTab==='mark') renderMark();
+  else if(state.activeTab==='visitors') renderVisitors();
+  else if(state.activeTab==='roster') renderRoster();
+  else if(state.activeTab==='sites') renderSites();
+  else if(state.activeTab==='reports') renderReports();
+}
+
+/* ---------- Sites ---------- */
+function statusClass(status){ return status.replace(/[^A-Za-z0-9]/g,'-'); }
+let editingSiteId = null;
+
+function renderSites(){
+  const rows = SITES.map(s => `
+    <div class="site-row">
+      <div>
+        <div class="site-row-main">${escapeHtml(s.name)}</div>
+        <div class="site-row-sub">${s.code} · ${s.type} · ${escapeHtml(s.location||'—')}</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="site-status-pill site-status-${statusClass(s.status)}">${s.status}</span>
+        <button class="btn btn-ghost btn-sm" data-site-edit="${s.id}">Edit</button>
+      </div>
+    </div>`).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addSiteBtn">+ Add site</button></div>
+    <div class="card">${rows}</div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">Sites added or handed over here are shared with the Incident Reporting module once both are connected to the same OneDrive folder.</div>
+  `;
+  el('addSiteBtn').addEventListener('click', () => openSiteForm(null));
+  document.querySelectorAll('[data-site-edit]').forEach(btn => btn.addEventListener('click', () => openSiteForm(btn.dataset.siteEdit)));
+}
+
+function openSiteForm(siteId){
+  editingSiteId = siteId;
+  el('siteForm').reset();
+  el('sType').innerHTML = SITE_TYPES.map(t=>`<option value="${t}">${t}</option>`).join('');
+  el('sStatus').innerHTML = SITE_STATUSES.map(t=>`<option value="${t}">${t}</option>`).join('');
+  el('siteFormTitle').textContent = siteId ? 'Edit Site' : 'Add Site';
+  if(siteId){
+    const s = SITES.find(x=>x.id===siteId);
+    el('sName').value = s.name; el('sCode').value = s.code; el('sType').value = s.type;
+    el('sLocation').value = s.location||''; el('sLat').value = s.lat||''; el('sLng').value = s.lng||'';
+    el('sStatus').value = s.status; el('sHandoverDate').value = s.handoverDate||'';
+  }
+  toggleHandoverField();
+  openModal('siteFormOverlay');
+}
+function toggleHandoverField(){ el('handoverDateField').style.display = el('sStatus').value==='Handed Over' ? 'block' : 'none'; }
+
+async function submitSiteForm(ev){
+  ev.preventDefault();
+  const site = {
+    id: editingSiteId || ('site-' + Date.now().toString(36)),
+    name: el('sName').value, code: el('sCode').value, type: el('sType').value,
+    location: el('sLocation').value, lat: parseFloat(el('sLat').value)||null, lng: parseFloat(el('sLng').value)||null,
+    status: el('sStatus').value, handoverDate: el('sStatus').value==='Handed Over' ? el('sHandoverDate').value : ''
+  };
+  const idx = SITES.findIndex(s=>s.id===site.id);
+  if(idx>=0) SITES[idx]=site; else SITES.push(site);
+  await persistAll();
+  refreshSiteSelects();
+  closeModal('siteFormOverlay');
+  renderSites();
+  if(state.activeTab==='summary') renderSummary();
+}
+
+function refreshSiteSelects(){
+  el('vSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}${s.status==='Handed Over'?' (Handed Over)':''}</option>`).join('');
+  el('pSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}${s.status==='Handed Over'?' (Handed Over)':''}</option>`).join('');
+}
+
+/* ---------- Summary ---------- */
+function renderSummary(){
+  const date = todayStr();
+  let totalOn=0, totalSec=0, totalCon=0, totalVis=0;
+  const rows = SITES.map(s => {
+    const recs = attendanceFor(s.id, date).filter(r=>r.present);
+    const byCat = {'On-roll':0,'Security':0,'Contractual':0};
+    recs.forEach(r => { const p = state.personnel.find(x=>x.id===r.personId); if(p) byCat[p.category] = (byCat[p.category]||0)+1; });
+    const visCount = state.visitors.filter(v => v.siteId===s.id && v.date===date).length;
+    totalOn+=byCat['On-roll']; totalSec+=byCat['Security']; totalCon+=byCat['Contractual']; totalVis+=visCount;
+    const rosterTotal = byCat['On-roll']+byCat['Security']+byCat['Contractual'];
+    return `<tr>
+      <td data-label="Site"><b>${s.name}</b><br><span style="color:var(--text-dim); font-family:var(--font-mono); font-size:10.5px;">${s.code} · ${s.type} · ${s.status}</span></td>
+      <td data-label="On-roll" class="num-cell">${byCat['On-roll']}</td>
+      <td data-label="Security" class="num-cell">${byCat['Security']}</td>
+      <td data-label="Contractual" class="num-cell">${byCat['Contractual']}</td>
+      <td data-label="Roster present" class="num-cell"><b>${rosterTotal}</b></td>
+      <td data-label="Visitors today" class="num-cell">${visCount}</td>
+    </tr>`;
+  }).join('');
+  const grandTotal = totalOn+totalSec+totalCon;
+  el('content').innerHTML = `
+    <div class="grid-summary">
+      <div class="stat"><div class="num">${grandTotal}</div><div class="lbl">Roster personnel present today (all sites)</div></div>
+      <div class="stat"><div class="num">${totalOn}</div><div class="lbl">On-roll present</div></div>
+      <div class="stat"><div class="num">${totalSec}</div><div class="lbl">Security present</div></div>
+      <div class="stat"><div class="num">${totalCon}</div><div class="lbl">Contractual present</div></div>
+      <div class="stat"><div class="num">${totalVis}</div><div class="lbl">Visitors / guests today</div></div>
+    </div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Site</th><th>On-roll</th><th>Security</th><th>Contractual</th><th>Roster present</th><th>Visitors today</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">Showing ${formatDate(date)}. This summary is what feeds the Corporate Dashboard's personnel-present figure.</div>
+  `;
+}
+
+/* ---------- Mark Attendance ---------- */
+function renderMark(){
+  const siteRoster = state.personnel.filter(p => p.siteId===state.markSite && p.status==='Active');
+  const cats = ['On-roll','Security','Contractual'];
+  let rowsHtml = '';
+  if(siteRoster.length===0){
+    rowsHtml = `<div class="empty-state"><div class="glyph">◇</div><div>No active personnel assigned to this site yet.<br>Add them from the Personnel Roster tab.</div></div>`;
+  } else {
+    cats.forEach(cat => {
+      const people = siteRoster.filter(p => p.category===cat);
+      if(people.length===0) return;
+      rowsHtml += `<div class="category-header">${cat} (${people.length})</div>`;
+      people.forEach(p => {
+        const rec = attendanceRecord(p.id, state.markDate);
+        const present = rec ? rec.present : true;
+        const shift = defaultShift(p.category);
+        const entry = rec ? rec.entryTime : shift.entry;
+        const exit = rec ? rec.exitTime : shift.exit;
+        const reason = rec ? rec.reason : '';
+        rowsHtml += `
+          <div class="roster-row" data-person="${p.id}">
+            <div><div class="roster-name">${escapeHtml(p.name)}</div><div class="roster-sub">${p.code} · ${escapeHtml(p.designation||'')}</div></div>
+            <div class="toggle">
+              <button type="button" class="p-btn ${present?'on-present':''}" data-val="present">Present</button>
+              <button type="button" class="a-btn ${!present?'on-absent':''}" data-val="absent">Absent</button>
+            </div>
+            <div class="time-inputs"><input type="time" class="entryTime" value="${entry}" ${present?'':'disabled'}></div>
+            <div class="time-inputs"><input type="time" class="exitTime" value="${exit}" ${present?'':'disabled'}></div>
+            <div class="roster-reason"><input type="text" class="reasonInput" placeholder="Reason if absent" value="${escapeHtml(reason)}" ${present?'disabled':''}></div>
+          </div>`;
+      });
+    });
+  }
+
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <select id="markSiteSel">${SITES.map(s=>`<option value="${s.id}" ${s.id===state.markSite?'selected':''}>${s.name}</option>`).join('')}</select>
+      <input type="date" id="markDateSel" value="${state.markDate}">
+      <div class="grow"></div>
+      <button class="btn btn-ghost btn-sm" id="markAllPresentBtn">Mark all present</button>
+      <label class="btn btn-ghost btn-sm" style="cursor:pointer;">Import CSV<input type="file" id="csvImport" accept=".csv" style="display:none"></label>
+      <button class="btn btn-accent" id="saveAttendanceBtn">Save attendance</button>
+    </div>
+    <div class="card" style="padding:0;">${rowsHtml}</div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">CSV import expects columns: <code>EmpCode,Present,EntryTime,ExitTime,Reason</code> — for sites using biometric/RFID export files.</div>
+  `;
+
+  el('markSiteSel').addEventListener('change', e => { state.markSite = e.target.value; renderMark(); });
+  el('markDateSel').addEventListener('change', e => { state.markDate = e.target.value; renderMark(); });
+  el('markAllPresentBtn').addEventListener('click', () => {
+    document.querySelectorAll('.roster-row').forEach(row => setRowPresence(row, true));
+  });
+  document.querySelectorAll('.p-btn').forEach(btn => btn.addEventListener('click', () => setRowPresence(btn.closest('.roster-row'), true)));
+  document.querySelectorAll('.a-btn').forEach(btn => btn.addEventListener('click', () => setRowPresence(btn.closest('.roster-row'), false)));
+  el('saveAttendanceBtn').addEventListener('click', saveMarkedAttendance);
+  const csvInput = el('csvImport');
+  if(csvInput) csvInput.addEventListener('change', e => handleCsvImport(e.target.files[0]));
+}
+
+function setRowPresence(row, present){
+  row.querySelector('.p-btn').classList.toggle('on-present', present);
+  row.querySelector('.a-btn').classList.toggle('on-absent', !present);
+  row.querySelector('.entryTime').disabled = !present;
+  row.querySelector('.exitTime').disabled = !present;
+  row.querySelector('.reasonInput').disabled = present;
+}
+
+async function saveMarkedAttendance(){
+  const rows = document.querySelectorAll('.roster-row');
+  rows.forEach(row => {
+    const personId = row.dataset.person;
+    const present = row.querySelector('.p-btn').classList.contains('on-present');
+    const entryTime = row.querySelector('.entryTime').value;
+    const exitTime = row.querySelector('.exitTime').value;
+    const reason = row.querySelector('.reasonInput').value;
+    const existing = attendanceRecord(personId, state.markDate);
+    const record = { id: existing?existing.id:uid('att'), personId, siteId: state.markSite, date: state.markDate,
+      present, reason: present?'':reason, entryTime: present?entryTime:'', exitTime: present?exitTime:'',
+      markedBy: existing?existing.markedBy:'Project Manager', updatedAt:new Date().toISOString() };
+    const idx = state.attendance.findIndex(a => a.id===record.id);
+    if(idx>=0) state.attendance[idx]=record; else state.attendance.push(record);
+  });
+  await persistAll();
+  alert('Attendance saved for '+formatDate(state.markDate)+'.');
+  renderSummary();
+}
+
+function handleCsvImport(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const lines = e.target.result.split(/\r?\n/).filter(l=>l.trim());
+    const header = lines.shift().split(',').map(h=>h.trim().toLowerCase());
+    let matched = 0;
+    lines.forEach(line => {
+      const cols = line.split(',').map(c=>c.trim());
+      const row = {}; header.forEach((h,i) => row[h]=cols[i]);
+      const person = state.personnel.find(p => p.code === row.empcode);
+      if(!person) return;
+      matched++;
+      const present = (row.present||'').toLowerCase() !== 'false' && (row.present||'').toLowerCase() !== 'absent';
+      const existing = attendanceRecord(person.id, state.markDate);
+      const record = { id: existing?existing.id:uid('att'), personId:person.id, siteId:person.siteId, date:state.markDate,
+        present, reason: present?'':(row.reason||''), entryTime: present?(row.entrytime||''):'', exitTime: present?(row.exittime||''):'',
+        markedBy:'CSV import', updatedAt:new Date().toISOString() };
+      const idx = state.attendance.findIndex(a => a.id===record.id);
+      if(idx>=0) state.attendance[idx]=record; else state.attendance.push(record);
+    });
+    alert(`Matched and imported ${matched} of ${lines.length} rows.`);
+    renderMark();
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- Visitors ---------- */
+function renderVisitors(){
+  const date = todayStr();
+  const rows = state.visitors.filter(v=>v.date===date).sort((a,b)=>a.entryTime.localeCompare(b.entryTime)).map(v => `
+    <tr>
+      <td data-label="Site">${siteCode(v.siteId)}</td>
+      <td data-label="Category"><span class="pill">${v.category}</span></td>
+      <td data-label="Name">${escapeHtml(v.name)}${v.org?'<br><span style="color:var(--text-dim); font-size:11px;">'+escapeHtml(v.org)+'</span>':''}</td>
+      <td data-label="Purpose">${escapeHtml(v.purpose||'—')}</td>
+      <td data-label="Entry" class="num-cell">${v.entryTime}</td>
+      <td data-label="Exit" class="num-cell">${v.exitTime ? v.exitTime : `<button class="btn btn-ghost btn-sm" data-exit="${v.id}">Mark exit</button>`}</td>
+    </tr>`).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addVisitorBtn">+ Log visitor / guest</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Site</th><th>Category</th><th>Name</th><th>Purpose</th><th>Entry</th><th>Exit</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No visitors logged today.</div></td></tr>`}</tbody>
+      </table>
+    </div>`;
+  el('addVisitorBtn').addEventListener('click', () => { el('visitorForm').reset(); el('vEntry').value = new Date().toTimeString().slice(0,5); openModal('visitorOverlay'); });
+  document.querySelectorAll('[data-exit]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const v = state.visitors.find(x=>x.id===btn.dataset.exit);
+      v.exitTime = new Date().toTimeString().slice(0,5);
+      await persistAll(); renderVisitors();
+    });
+  });
+}
+
+/* ---------- Roster ---------- */
+function renderRoster(){
+  const rows = state.personnel.map(p => `
+    <tr>
+      <td data-label="Name"><b>${escapeHtml(p.name)}</b></td>
+      <td data-label="Code" style="font-family:var(--font-mono); font-size:11.5px;">${p.code}</td>
+      <td data-label="Category"><span class="pill ${p.category==='On-roll'?'pill-oncat':p.category==='Security'?'pill-seccat':'pill-contcat'}">${p.category}</span></td>
+      <td data-label="Designation">${escapeHtml(p.designation||'—')}</td>
+      <td data-label="Site">${siteCode(p.siteId)}</td>
+      <td data-label="Contact">${escapeHtml(p.contact||'—')}</td>
+      <td data-label="Status"><span class="status-badge status-${p.status}">${p.status}</span></td>
+      <td data-label="Edit"><button class="btn btn-ghost btn-sm" data-edit="${p.id}">Edit</button></td>
+    </tr>`).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-ghost" id="downloadTemplateBtn">Download Excel template</button><button class="btn btn-ghost" id="bulkUploadBtn">Bulk upload (Excel)</button><button class="btn btn-accent" id="addPersonBtn">+ Add personnel</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Name</th><th>Code</th><th>Category</th><th>Designation</th><th>Site</th><th>Contact</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="8"><div class="empty-state"><div class="glyph">◇</div>No personnel added yet.</div></td></tr>`}</tbody>
+      </table>
+    </div>`;
+  el('addPersonBtn').addEventListener('click', () => openPersonForm(null));
+  el('bulkUploadBtn').addEventListener('click', () => { el('bulkFileInput').value = ''; el('bulkPreview').innerHTML=''; el('bulkImportBtn').style.display='none'; openModal('bulkUploadOverlay'); });
+  el('downloadTemplateBtn').addEventListener('click', downloadPersonnelTemplate);
+  document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => openPersonForm(btn.dataset.edit)));
+}
+
+function openPersonForm(personId){
+  state.editingPersonId = personId;
+  el('personForm').reset();
+  el('personFormTitle').textContent = personId ? 'Edit Personnel' : 'Add Personnel';
+  if(personId){
+    const p = state.personnel.find(x=>x.id===personId);
+    el('pName').value = p.name; el('pCode').value = p.code; el('pCategory').value = p.category;
+    el('pDesignation').value = p.designation||''; el('pSite').value = p.siteId; el('pContact').value = p.contact||''; el('pStatus').value = p.status;
+  } else { el('pSite').value = state.markSite; }
+  openModal('personOverlay');
+}
+
+/* ---------- Bulk Upload (Excel/CSV) ---------- */
+let bulkParsedRows = [];
+function downloadPersonnelTemplate(){
+  const headers = ['Name','Code','Category','Designation','Site Code','Contact','Status'];
+  const sample = [
+    ['Ramesh Naidu','EMP-1010','On-roll','Site Engineer', SITES[0]?.code||'SPA','9876500010','Active'],
+    ['Suresh Yadav','SEC-2010','Security','Guard (Day)', SITES[0]?.code||'SPA','9876500011','Active']
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Personnel');
+  XLSX.writeFile(wb, 'sitewatch-personnel-template.xlsx');
+}
+
+function handleBulkFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type:'binary' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+    bulkParsedRows = rows.map(r => {
+      const get = (...keys) => { for(const k of keys){ if(r[k]!==undefined && r[k]!=='') return String(r[k]).trim(); } return ''; };
+      const name = get('Name','name');
+      const code = get('Code','code');
+      let category = get('Category','category');
+      category = ['On-roll','Security','Contractual'].find(c => c.toLowerCase()===category.toLowerCase()) || category;
+      const designation = get('Designation','designation');
+      const siteCodeVal = get('Site Code','SiteCode','Site','site');
+      const contact = get('Contact','contact');
+      let status = get('Status','status') || 'Active';
+      status = ['Active','Inactive'].find(s => s.toLowerCase()===status.toLowerCase()) || status;
+      const site = SITES.find(s => s.code.toLowerCase()===siteCodeVal.toLowerCase() || s.name.toLowerCase()===siteCodeVal.toLowerCase());
+      const errors = [];
+      if(!name) errors.push('missing name');
+      if(!code) errors.push('missing code');
+      if(!['On-roll','Security','Contractual'].includes(category)) errors.push('invalid category');
+      if(!site) errors.push('unknown site code');
+      return { name, code, category, designation, siteId: site?site.id:null, siteCodeVal, contact, status, errors };
+    });
+    renderBulkPreview();
+  };
+  reader.readAsBinaryString(file);
+}
+
+function renderBulkPreview(){
+  const valid = bulkParsedRows.filter(r=>r.errors.length===0);
+  const invalid = bulkParsedRows.filter(r=>r.errors.length>0);
+  const rowsHtml = bulkParsedRows.slice(0,25).map(r => `
+    <tr style="${r.errors.length?'color:var(--bad);':''}">
+      <td data-label="Name">${escapeHtml(r.name)||'—'}</td>
+      <td data-label="Code">${escapeHtml(r.code)||'—'}</td>
+      <td data-label="Category">${escapeHtml(r.category)||'—'}</td>
+      <td data-label="Site">${escapeHtml(r.siteCodeVal)||'—'}</td>
+      <td data-label="Status">${r.errors.length ? escapeHtml(r.errors.join(', ')) : 'OK'}</td>
+    </tr>`).join('');
+  el('bulkPreview').innerHTML = `
+    <div style="margin:12px 0; font-size:12.5px;">
+      <b style="color:var(--ok);">${valid.length} valid</b>${invalid.length ? ` · <b style="color:var(--bad);">${invalid.length} with errors (will be skipped)</b>` : ''} · ${bulkParsedRows.length} rows read${bulkParsedRows.length>25?' (showing first 25)':''}
+    </div>
+    <div class="card" style="overflow-x:auto; max-height:280px; overflow-y:auto; padding:0;">
+      <table><thead><tr><th>Name</th><th>Code</th><th>Category</th><th>Site</th><th>Status</th></tr></thead>
+      <tbody>${rowsHtml || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No rows found in file.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('bulkImportBtn').style.display = valid.length ? 'inline-block' : 'none';
+}
+
+async function importBulkRows(){
+  const valid = bulkParsedRows.filter(r=>r.errors.length===0);
+  valid.forEach(r => {
+    const existing = state.personnel.find(p=>p.code.toLowerCase()===r.code.toLowerCase());
+    const person = { id: existing?existing.id:uid('p'), name:r.name, code:r.code, category:r.category, designation:r.designation, siteId:r.siteId, contact:r.contact, status:r.status||'Active' };
+    if(existing){ const idx = state.personnel.findIndex(p=>p.id===existing.id); state.personnel[idx]=person; }
+    else state.personnel.push(person);
+  });
+  await persistAll();
+  closeModal('bulkUploadOverlay');
+  renderRoster();
+  alert(`Imported ${valid.length} personnel record(s).`);
+}
+
+/* ---------- Reports ---------- */
+function exportCsv(filename, headers, rows){
+  const esc = (v) => { const s = String(v==null?'':v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  const csv = [headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function renderReports(){
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-sm" id="reportModeName" data-active="true">By Person</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeMonth">By Month</button>
+    </div>
+    <div id="reportBody"></div>`;
+  el('reportModeName').addEventListener('click', () => { state.reportMode='name'; renderReports(); });
+  el('reportModeMonth').addEventListener('click', () => { state.reportMode='month'; renderReports(); });
+  if(!state.reportMode) state.reportMode = 'name';
+  el(state.reportMode==='name'?'reportModeName':'reportModeMonth').style.background = 'var(--accent-soft)';
+  el(state.reportMode==='name'?'reportModeName':'reportModeMonth').style.color = 'var(--accent)';
+  if(state.reportMode==='name') renderReportByName(); else renderReportByMonth();
+}
+
+function renderReportByName(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpPerson">${state.personnel.map(p=>`<option value="${p.id}">${escapeHtml(p.name)} (${p.code})</option>`).join('') || '<option value="">No personnel yet</option>'}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpPrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpResult"></div>`;
+  el('rpPerson').addEventListener('change', renderNameReportResult);
+  el('rpExportBtn').addEventListener('click', exportNameReport);
+  el('rpPrintBtn').addEventListener('click', () => window.print());
+  renderNameReportResult();
+}
+function nameReportRecords(){
+  const personId = el('rpPerson').value;
+  const person = state.personnel.find(p=>p.id===personId);
+  const records = state.attendance.filter(a=>a.personId===personId).sort((a,b)=>b.date.localeCompare(a.date));
+  return { person, records };
+}
+function renderNameReportResult(){
+  const { person, records } = nameReportRecords();
+  if(!person){ el('rpResult').innerHTML = `<div class="empty-state"><div class="glyph">◇</div>No personnel to report on.</div>`; return; }
+  const present = records.filter(r=>r.present).length, absent = records.filter(r=>!r.present).length;
+  const pct = records.length ? Math.round(present/records.length*100) : 0;
+  const rows = records.map(r => `
+    <tr>
+      <td data-label="Date">${formatDate(r.date)}</td>
+      <td data-label="Status"><span class="status-badge status-${r.present?'Active':'Inactive'}" style="${r.present?'color:var(--ok);border-color:var(--ok);':'color:var(--bad);border-color:var(--bad);'}">${r.present?'Present':'Absent'}</span></td>
+      <td data-label="Entry">${r.entryTime||'—'}</td>
+      <td data-label="Exit">${r.exitTime||'—'}</td>
+      <td data-label="Reason">${escapeHtml(r.reason||'—')}</td>
+    </tr>`).join('');
+  el('rpResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Attendance Report — ${escapeHtml(person.name)} (${person.code})</div><div class="s">${escapeHtml(person.category)} · ${siteCode(person.siteId)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${records.length}</div><div class="lbl">Total days recorded</div></div>
+        <div class="stat"><div class="num">${present}</div><div class="lbl">Days present</div></div>
+        <div class="stat"><div class="num">${absent}</div><div class="lbl">Days absent</div></div>
+        <div class="stat"><div class="num">${pct}%</div><div class="lbl">Attendance rate</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Status</th><th>Entry</th><th>Exit</th><th>Reason</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No attendance recorded for ${escapeHtml(person.name)} yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportNameReport(){
+  const { person, records } = nameReportRecords();
+  if(!person) return;
+  exportCsv(`attendance-${person.code}.csv`, ['Date','Status','Entry','Exit','Reason'],
+    records.map(r=>[r.date, r.present?'Present':'Absent', r.entryTime||'', r.exitTime||'', r.reason||'']));
+}
+
+function renderReportByMonth(){
+  const now = new Date();
+  const defaultMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <input type="month" id="rpMonth" value="${defaultMonth}">
+      <select id="rpMonthSite"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpMonthExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpMonthPrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpMonthResult"></div>`;
+  el('rpMonth').addEventListener('change', renderMonthReportResult);
+  el('rpMonthSite').addEventListener('change', renderMonthReportResult);
+  el('rpMonthExportBtn').addEventListener('click', exportMonthReport);
+  el('rpMonthPrintBtn').addEventListener('click', () => window.print());
+  renderMonthReportResult();
+}
+function monthReportRows(){
+  const month = el('rpMonth').value;
+  const siteFilter = el('rpMonthSite').value;
+  const people = state.personnel.filter(p => siteFilter==='all' || p.siteId===siteFilter);
+  return people.map(p => {
+    const recs = state.attendance.filter(a=>a.personId===p.id && a.date.startsWith(month));
+    const present = recs.filter(r=>r.present).length, absent = recs.filter(r=>!r.present).length;
+    const pct = recs.length ? Math.round(present/recs.length*100) : 0;
+    return { person:p, present, absent, total:recs.length, pct };
+  });
+}
+function renderMonthReportResult(){
+  const data = monthReportRows();
+  const totalPresent = data.reduce((s,d)=>s+d.present,0), totalAbsent = data.reduce((s,d)=>s+d.absent,0);
+  const rows = data.map(d => `
+    <tr>
+      <td data-label="Name"><b>${escapeHtml(d.person.name)}</b><br><span style="color:var(--text-dim); font-family:var(--font-mono); font-size:10.5px;">${d.person.code} · ${d.person.category}</span></td>
+      <td data-label="Site">${siteCode(d.person.siteId)}</td>
+      <td data-label="Present" class="num-cell">${d.present}</td>
+      <td data-label="Absent" class="num-cell">${d.absent}</td>
+      <td data-label="Attendance %" class="num-cell">${d.total?d.pct+'%':'—'}</td>
+    </tr>`).join('');
+  el('rpMonthResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Monthly Attendance Report — ${monthLabel(el('rpMonth').value)}</div><div class="s">${el('rpMonthSite').value==='all'?'All sites':siteName(el('rpMonthSite').value)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${totalPresent}</div><div class="lbl">Total present-days recorded</div></div>
+        <div class="stat"><div class="num">${totalAbsent}</div><div class="lbl">Total absent-days recorded</div></div>
+        <div class="stat"><div class="num">${data.length}</div><div class="lbl">Personnel in scope</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Name</th><th>Site</th><th>Present days</th><th>Absent days</th><th>Attendance %</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No personnel in scope.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function monthLabel(monthStr){
+  if(!monthStr) return '—';
+  const [y,m] = monthStr.split('-');
+  return new Date(parseInt(y), parseInt(m)-1, 1).toLocaleDateString(undefined,{month:'long', year:'numeric'});
+}
+function exportMonthReport(){
+  const month = el('rpMonth').value;
+  const data = monthReportRows();
+  exportCsv(`attendance-monthly-${month}.csv`, ['Name','Code','Category','Site','Present Days','Absent Days','Attendance %'],
+    data.map(d=>[d.person.name, d.person.code, d.person.category, siteCode(d.person.siteId), d.present, d.absent, d.total?d.pct:'']));
+}
+
+/* ===================== FORM SUBMITS ===================== */
+async function submitPersonForm(ev){
+  ev.preventDefault();
+  const person = {
+    id: state.editingPersonId || uid('p'),
+    name: el('pName').value, code: el('pCode').value, category: el('pCategory').value,
+    designation: el('pDesignation').value, siteId: el('pSite').value, contact: el('pContact').value, status: el('pStatus').value
+  };
+  const idx = state.personnel.findIndex(p=>p.id===person.id);
+  if(idx>=0) state.personnel[idx]=person; else state.personnel.push(person);
+  await persistAll();
+  closeModal('personOverlay');
+  renderRoster();
+}
+
+async function submitVisitorForm(ev){
+  ev.preventDefault();
+  const visitor = { id: uid('v'), siteId: el('vSite').value, category: el('vCategory').value, name: el('vName').value,
+    org: el('vOrg').value, purpose: el('vPurpose').value, entryTime: el('vEntry').value, exitTime: el('vExit').value,
+    escortedBy: el('vEscort').value, date: todayStr() };
+  state.visitors.push(visitor);
+  await persistAll();
+  closeModal('visitorOverlay');
+  renderVisitors();
+}
+
+/* ===================== MISC ===================== */
+function formatDate(iso){ const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}); }
+function openModal(id){ el(id).classList.add('show'); }
+function closeModal(id){ el(id).classList.remove('show'); }
+function updateConnPill(){
+  el('connDot').classList.toggle('on', state.connected);
+  el('connLabel').textContent = state.connected ? 'OneDrive connected' : 'Demo mode';
+  el('connectBtn').textContent = state.connected ? 'Reconnect' : 'Connect OneDrive';
+  el('demoBanner').style.display = state.connected ? 'none' : 'flex';
+}
+
+/* ===================== INIT ===================== */
+async function init(){
+  updateConnPill();
+  await loadAll();
+  refreshSiteSelects();
+  if(!SITES.find(s=>s.id===state.markSite) && SITES.length) state.markSite = SITES[0].id;
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  if(requestedTab && document.querySelector(`.tab[data-tab="${requestedTab}"]`)) state.activeTab = requestedTab;
+  renderTab();
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.activeTab = t.dataset.tab; renderTab(); }));
+  el('personForm').addEventListener('submit', submitPersonForm);
+  el('bulkFileInput').addEventListener('change', (e) => handleBulkFile(e.target.files[0]));
+  el('bulkImportBtn').addEventListener('click', importBulkRows);
+  el('visitorForm').addEventListener('submit', submitVisitorForm);
+  el('siteForm').addEventListener('submit', submitSiteForm);
+  el('sStatus').addEventListener('change', toggleHandoverField);
+  el('connectBtn').addEventListener('click', connectOneDrive);
+  el('settingsBtn').addEventListener('click', () => { el('cfgClientId').value=CONFIG.clientId; el('cfgTenantId').value=CONFIG.tenantId; el('cfgDriveId').value=CONFIG.driveId; openModal('settingsOverlay'); });
+  el('saveSettingsBtn').addEventListener('click', () => {
+    CONFIG.clientId = el('cfgClientId').value.trim(); CONFIG.tenantId = el('cfgTenantId').value.trim()||'common'; CONFIG.driveId = el('cfgDriveId').value.trim();
+    closeModal('settingsOverlay');
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('.overlay').classList.remove('show')));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if(e.target===ov) ov.classList.remove('show'); }));
+}
+init();
+</script>
+</body>
+</html>

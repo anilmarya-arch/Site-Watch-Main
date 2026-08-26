@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SiteWatch — Corporate Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal/2.38.3/msal-browser.min.js"></script>
+<style>
+  :root{
+    --bg:#12161B; --panel:#1A2027; --panel-2:#212A33; --border:#2C3540;
+    --text:#E7EBEF; --text-dim:#8D98A6; --accent:#E8622C; --accent-soft:rgba(232,98,44,0.14);
+    --ok:#4E9E6E; --warn:#E0A83C; --bad:#D6415A; --info:#5B9BD5;
+    --font-display:'Oswald',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:var(--font-body); min-height:100vh; -webkit-font-smoothing:antialiased; }
+  #app{ display:flex; flex-direction:column; min-height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:14px; padding:0 18px; height:58px; flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:26px; height:26px; background:var(--accent); clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); flex:0 0 auto; }
+  .brand-text{ font-family:var(--font-display); font-weight:600; font-size:18px; letter-spacing:0.5px; }
+  .brand-text small{ display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); font-weight:400; letter-spacing:1px; }
+  .topbar-spacer{ flex:1; }
+  select, input{ font-family:var(--font-body); background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px; }
+  .conn-pill{ display:flex; align-items:center; gap:7px; font-family:var(--font-mono); font-size:11px; padding:6px 10px; border-radius:20px; border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); }
+  .conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .conn-dot.on{ background:var(--ok); }
+  .btn{ font-family:var(--font-body); font-weight:600; font-size:13px; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; transition:filter .12s ease; white-space:nowrap; }
+  .btn:hover{ filter:brightness(1.12); }
+  .btn-accent{ background:var(--accent); color:#160D08; }
+  .btn-ghost{ background:transparent; color:var(--text-dim); border:1px solid var(--border); }
+  .btn-icon{ background:transparent; color:var(--text-dim); border:1px solid var(--border); width:34px; height:34px; border-radius:6px; font-size:15px; }
+
+  .content{ flex:1; padding:24px; max-width:1280px; margin:0 auto; width:100%; }
+  .banner{ background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent); font-size:12px; padding:8px 20px; display:flex; align-items:center; gap:8px; }
+  .banner b{ font-weight:600; }
+
+  .page-head{ display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:10px; margin:20px 0 18px; }
+  .page-head h1{ font-family:var(--font-display); font-size:24px; font-weight:600; }
+  .page-head .date{ font-family:var(--font-mono); font-size:12px; color:var(--text-dim); }
+
+  .kpi-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-bottom:24px; }
+  .kpi{ background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px; }
+  .kpi .num{ font-family:var(--font-display); font-size:32px; font-weight:600; color:var(--accent); line-height:1; }
+  .kpi.warn .num{ color:var(--warn); }
+  .kpi.bad .num{ color:var(--bad); }
+  .kpi.ok .num{ color:var(--ok); }
+  .kpi .lbl{ font-size:12px; color:var(--text-dim); margin-top:8px; }
+
+  .section-title{ font-family:var(--font-display); font-size:16px; font-weight:600; margin:26px 0 12px; display:flex; align-items:center; gap:8px; }
+  .section-title .tag{ font-family:var(--font-mono); font-size:10px; background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim); padding:2px 8px; border-radius:10px; }
+
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px; margin-bottom:16px; }
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; padding:10px; border-bottom:1px solid var(--border); }
+  tbody td{ padding:11px 10px; border-bottom:1px solid var(--border); vertical-align:middle; }
+  tbody tr:last-child td{ border-bottom:none; }
+  tbody tr:hover{ background:var(--panel-2); }
+  .num-cell{ font-family:var(--font-mono); text-align:right; }
+  .site-name{ font-weight:600; }
+  .site-sub{ font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  .pill{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); white-space:nowrap; }
+  .pill-ok{ color:var(--ok); border-color:var(--ok); }
+  .pill-warn{ color:var(--warn); border-color:var(--warn); }
+  .pill-bad{ color:var(--bad); border-color:var(--bad); }
+  .pill-info{ color:var(--info); border-color:var(--info); }
+  .mini-bar-track{ width:70px; height:6px; background:var(--panel-2); border-radius:4px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:8px; }
+  .mini-bar-fill{ height:100%; background:var(--accent); }
+  .flag-row{ display:flex; gap:6px; flex-wrap:wrap; }
+  .two-col{ display:grid; grid-template-columns:1.4fr 1fr; gap:16px; }
+  .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; padding:40px 20px; color:var(--text-dim); text-align:center; }
+  .empty-state .glyph{ font-size:28px; opacity:0.4; }
+  .desc-block{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:12px; font-size:11.5px; line-height:1.6; }
+
+  .overlay{ position:fixed; inset:0; background:rgba(6,8,10,0.6); display:none; align-items:center; justify-content:center; z-index:50; }
+  .overlay.show{ display:flex; }
+  .panel{ width:min(440px,92vw); background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:22px 24px; position:relative; max-height:88vh; overflow-y:auto; }
+  .panel h2{ font-family:var(--font-display); font-size:20px; font-weight:600; margin-bottom:4px; }
+  .panel .sub{ color:var(--text-dim); font-size:12.5px; margin-bottom:20px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12px; color:var(--text-dim); margin-bottom:5px; font-weight:500; }
+  .field input{ width:100%; }
+  .panel-actions{ display:flex; gap:10px; margin-top:22px; }
+  .close-x{ position:absolute; top:16px; right:16px; }
+
+  @media print{
+    .topbar, .banner, #settingsBtn, #connectBtn, #moduleNavSelect, .conn-pill, .no-print{ display:none !important; }
+    body{ background:#fff; color:#111; }
+    .kpi, .card{ border:1px solid #ccc; background:#fff; }
+  }
+  @media (max-width:900px){ .two-col{ grid-template-columns:1fr; } }
+  @media (max-width:760px){
+    table, thead, tbody, th, td, tr{ display:block; }
+    thead{ display:none; }
+    tbody tr{ margin-bottom:10px; border:1px solid var(--border); border-radius:8px; }
+    tbody td{ display:flex; justify-content:space-between; border-bottom:1px solid var(--border); }
+    tbody td::before{ content:attr(data-label); font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">SITEWATCH<small>CORPORATE DASHBOARD</small></div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <select id="moduleNavSelect" title="Jump to a module or report">
+      <option value="">Go to module / report…</option>
+      <optgroup label="Modules">
+        <option value="epc-attendance.html">Attendance</option>
+        <option value="epc-stock.html">Stock Accounting</option>
+        <option value="epc-security.html">Security</option>
+        <option value="epc-workprogress.html">Work Progress</option>
+        <option value="epc-incident-reporting.html">Incident Reporting</option>
+      </optgroup>
+      <optgroup label="Reports (opens directly on the Reports tab)">
+        <option value="epc-attendance.html?tab=reports">Attendance Reports</option>
+        <option value="epc-stock.html?tab=reports">Stock Reports</option>
+        <option value="epc-security.html?tab=reports">Security Reports</option>
+        <option value="epc-workprogress.html?tab=reports">Work Progress Reports</option>
+      </optgroup>
+      <optgroup label="This App">
+        <option value="index.html">All Modules (App Home)</option>
+      </optgroup>
+    </select>
+    <div class="conn-pill" id="connPill"><span class="conn-dot" id="connDot"></span><span id="connLabel">Demo mode</span></div>
+    <button class="btn btn-ghost" id="refreshBtn">Refresh</button>
+    <button class="btn btn-ghost" id="connectBtn">Connect OneDrive</button>
+    <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+
+  <div class="banner" id="demoBanner">
+    <span>●</span> <b>Demo Mode</b> — showing locally seeded data for this preview only. Host this file at a real URL and connect OneDrive (⚙) to pull live data from all five modules.
+  </div>
+
+  <div class="content" id="content"></div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay" id="settingsOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>OneDrive Connection</h2>
+    <div class="sub">Uses the same shared app folder as the other SiteWatch modules.</div>
+    <div class="field"><label>Azure AD App (client) ID</label><input type="text" id="cfgClientId"></div>
+    <div class="field"><label>Tenant ID (or "common")</label><input type="text" id="cfgTenantId"></div>
+    <div class="field"><label>Shared drive ID (optional)</label><input type="text" id="cfgDriveId"></div>
+    <div class="desc-block">This page must be hosted at a real URL for Microsoft sign-in to work, and that URL registered as a redirect URI on the Azure AD app.</div>
+    <div class="panel-actions">
+      <button class="btn btn-accent" id="saveSettingsBtn">Save settings</button>
+      <button class="btn btn-ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  clientId: "", tenantId: "common", driveId: "",
+  appFolder: "Apps/EPC-SiteManagement",
+  redirectUri: window.location.origin + window.location.pathname
+};
+
+let SITES = [
+  { id:"site-a", name:"Solar Park — Site A", code:"SPA", type:"Solar", location:"Anantapur, Andhra Pradesh", lat:17.6868, lng:83.2185, status:"Construction", handoverDate:"" },
+  { id:"site-b", name:"Solar Park — Site B", code:"SPB", type:"Solar", location:"Jodhpur, Rajasthan", lat:26.9124, lng:70.9083, status:"O&M", handoverDate:"" },
+  { id:"tt-north", name:"Telecom Towers — North Cluster", code:"TTN", type:"Telecom", location:"Delhi NCR", lat:28.7041, lng:77.1025, status:"Construction", handoverDate:"" },
+  { id:"tt-south", name:"Telecom Towers — South Cluster", code:"TTS", type:"Telecom", location:"Chennai, Tamil Nadu", lat:13.0827, lng:80.2707, status:"O&M", handoverDate:"" }
+];
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+const inr = (n) => '₹ ' + Math.round(n||0).toLocaleString('en-IN');
+
+/* ===================== STATE ===================== */
+let state = {
+  connected: false, graph: {},
+  personnel: [], attendance: [], visitors: [],
+  items: [], grns: [], issues: [], musters: [],
+  guards: [], dailySecurity: [], incidents: [],
+  activities: [], sitePlans: [], progress: []
+};
+
+/* ===================== STORAGE ADAPTER ===================== */
+const DemoAdapter = {
+  async load(key){ try{ const r = await window.storage.get(key,false); return r ? JSON.parse(r.value) : null; }catch(e){ return null; } }
+};
+const OneDriveAdapter = {
+  async load(key){
+    try{ return await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`); }
+    catch(e){ return null; }
+  }
+};
+function adapter(){ return state.connected ? OneDriveAdapter : DemoAdapter; }
+
+async function graphFetch(url, method='GET', body=null, isRaw=false){
+  const token = await getAccessToken();
+  const headers = { Authorization:`Bearer ${token}` };
+  let payload;
+  if(body!==null){ headers['Content-Type']='application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(url,{ method, headers, body:payload });
+  if(!res.ok) throw new Error(`Graph error ${res.status}`);
+  if(method==='GET' && !isRaw) return null;
+  const text = await res.text();
+  try{ return JSON.parse(text); }catch(e){ return text; }
+}
+async function getAccessToken(){
+  const app = state.graph.msalApp, account = state.graph.account;
+  const request = { scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account };
+  try{ return (await app.acquireTokenSilent(request)).accessToken; }
+  catch(e){ return (await app.acquireTokenPopup(request)).accessToken; }
+}
+async function connectOneDrive(){
+  if(typeof msal === 'undefined'){ alert("Microsoft sign-in library did not load (expected inside the Claude preview). Host this file at a real URL to enable OneDrive sign-in."); return; }
+  if(!CONFIG.clientId){ openModal('settingsOverlay'); return; }
+  try{
+    const app = new msal.PublicClientApplication({ auth:{ clientId:CONFIG.clientId, authority:`https://login.microsoftonline.com/${CONFIG.tenantId||'common'}`, redirectUri:CONFIG.redirectUri }, cache:{ cacheLocation:"sessionStorage" } });
+    await app.initialize();
+    let account = null;
+    const existing = app.getAllAccounts();
+    if(existing.length){
+      try{ const silent = await app.acquireTokenSilent({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account: existing[0] }); account = silent.account; }
+      catch(silentErr){ /* fall through to popup */ }
+    }
+    if(!account){
+      const loginResp = await app.loginPopup({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"] });
+      account = loginResp.account;
+    }
+    state.graph.msalApp = app; state.graph.account = account;
+    state.graph.driveBase = CONFIG.driveId ? `https://graph.microsoft.com/v1.0/drives/${CONFIG.driveId}` : `https://graph.microsoft.com/v1.0/me/drive`;
+    state.connected = true; updateConnPill();
+    if(window.parent !== window) window.parent.postMessage({ type:'sitewatch-connected' }, '*');
+    await loadAll(); render();
+  }catch(e){ console.error(e); alert("OneDrive sign-in failed: "+e.message); }
+}
+
+window.addEventListener('message', (ev) => {
+  if(!ev.data || typeof ev.data !== 'object') return;
+  if(ev.data.type === 'sitewatch-config'){
+    if(ev.data.clientId) CONFIG.clientId = ev.data.clientId;
+    if(ev.data.tenantId) CONFIG.tenantId = ev.data.tenantId;
+    if(ev.data.driveId) CONFIG.driveId = ev.data.driveId;
+  }
+  if(ev.data.type === 'sitewatch-connect' && !state.connected){ connectOneDrive(); }
+});
+
+/* ===================== HELPERS ===================== */
+function el(id){ return document.getElementById(id); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function siteCode(id){ const s=SITES.find(x=>x.id===id); return s?s.code:''; }
+
+/* ---- Attendance ---- */
+function personnelPresentToday(siteId){
+  const date = todayStr();
+  const records = state.attendance.filter(a=>a.siteId===siteId && a.date===date && a.present);
+  return records.length;
+}
+function visitorsToday(siteId){
+  return state.visitors.filter(v=>v.siteId===siteId && v.date===todayStr()).length;
+}
+
+/* ---- Stock ---- */
+function bookStock(siteId, itemId){
+  const received = state.grns.filter(g=>g.siteId===siteId && g.itemId===itemId).reduce((s,g)=>s+g.qty,0);
+  const issued = state.issues.filter(i=>i.siteId===siteId && i.itemId===itemId).reduce((s,i)=>s+i.qty,0);
+  const adjusted = state.musters.filter(m=>m.siteId===siteId && m.itemId===itemId).reduce((s,m)=>s+(m.variance||0),0);
+  return received - issued + adjusted;
+}
+function siteAssetValue(siteId){
+  let total = 0;
+  state.items.forEach(item => {
+    const store = bookStock(siteId, item.id);
+    const installedQty = state.issues.filter(i=>i.siteId===siteId && i.itemId===item.id).reduce((s,i)=>s+i.qty,0);
+    total += (store + installedQty) * item.rate;
+  });
+  return total;
+}
+
+/* ---- Security ---- */
+function todaySecurity(siteId){ return state.dailySecurity.find(d=>d.siteId===siteId && d.date===todayStr()); }
+function openIncidents(siteId){ return state.incidents.filter(i=>i.siteId===siteId && (i.status==='Open'||i.status==='Under Investigation')).length; }
+
+/* ---- Work Progress ---- */
+function currentPercent(siteId, activityId){
+  const entries = state.progress.filter(p=>p.siteId===siteId && p.activityId===activityId).sort((a,b)=>a.date.localeCompare(b.date));
+  return entries.length ? entries[entries.length-1].percent : 0;
+}
+function siteOverallPercent(siteId){
+  const plans = state.sitePlans.filter(p=>p.siteId===siteId);
+  if(plans.length===0) return null;
+  const totalWeight = plans.reduce((s,p)=>s+(p.weight||1),0);
+  const weighted = plans.reduce((s,p)=>s + currentPercent(siteId,p.activityId)*(p.weight||1), 0);
+  return totalWeight ? Math.round(weighted/totalWeight) : 0;
+}
+function delayedActivityCount(siteId){
+  const plans = state.sitePlans.filter(p=>p.siteId===siteId);
+  return plans.filter(p => {
+    const pct = currentPercent(siteId, p.activityId);
+    return pct<100 && p.plannedEnd && todayStr() > p.plannedEnd;
+  }).length;
+}
+
+/* ===================== DATA LOAD ===================== */
+async function loadAll(){
+  const a = adapter();
+  const savedSites = await a.load('sites'); if(savedSites && savedSites.length) SITES = savedSites;
+  state.personnel = (await a.load('personnel')) || [];
+  state.attendance = (await a.load('attendance')) || [];
+  state.visitors = (await a.load('visitors')) || [];
+  state.items = (await a.load('items')) || [];
+  state.grns = (await a.load('grn')) || [];
+  state.issues = (await a.load('issues')) || [];
+  state.musters = (await a.load('musters')) || [];
+  state.guards = (await a.load('guards')) || [];
+  state.dailySecurity = (await a.load('security_daily')) || [];
+  state.activities = (await a.load('activities')) || [];
+  state.sitePlans = (await a.load('site_plans')) || [];
+  state.progress = (await a.load('progress')) || [];
+  state.incidents = (await a.load('incidents')) || [];
+  if(!state.connected && state.incidents.length===0){
+    try{ const r = await window.storage.get('sitewatch_incidents', false); if(r) state.incidents = JSON.parse(r.value); }catch(e){}
+  }
+}
+
+/* ===================== RENDER ===================== */
+function render(){
+  const activeSites = SITES.filter(s=>s.status!=='Handed Over');
+  const allSitesForTotals = SITES;
+
+  let totalPersonnel=0, totalVisitors=0, totalAssetValue=0, totalOpenIncidents=0, totalDelayed=0, progressSum=0, progressCount=0;
+  const siteRows = allSitesForTotals.map(site => {
+    const present = personnelPresentToday(site.id);
+    const visitors = visitorsToday(site.id);
+    const assetVal = siteAssetValue(site.id);
+    const openInc = openIncidents(site.id);
+    const pct = siteOverallPercent(site.id);
+    const delayed = delayedActivityCount(site.id);
+    const sec = todaySecurity(site.id);
+
+    totalPersonnel += present; totalVisitors += visitors; totalAssetValue += assetVal; totalOpenIncidents += openInc; totalDelayed += delayed;
+    if(pct!==null){ progressSum += pct; progressCount++; }
+
+    const flags = [];
+    if(sec){
+      if(sec.lightsFunctional < sec.lightsInstalled) flags.push('<span class="pill pill-warn">Lights ⚠</span>');
+      if(sec.camerasFunctional < sec.camerasInstalled) flags.push('<span class="pill pill-warn">Cameras ⚠</span>');
+      if(sec.fencingStatus && sec.fencingStatus!=='Intact') flags.push(`<span class="pill pill-bad">Fencing: ${sec.fencingStatus}</span>`);
+    } else {
+      flags.push('<span class="pill">No security update today</span>');
+    }
+    if(openInc>0) flags.push(`<span class="pill pill-bad">${openInc} open incident${openInc>1?'s':''}</span>`);
+    if(delayed>0) flags.push(`<span class="pill pill-warn">${delayed} activity delayed</span>`);
+
+    return `<tr>
+      <td data-label="Site"><div class="site-name">${site.name}</div><div class="site-sub">${site.code} · ${site.type} · ${site.status}</div></td>
+      <td data-label="Personnel" class="num-cell">${present}${visitors?` <span style="color:var(--text-dim);">(+${visitors} visitors)</span>`:''}</td>
+      <td data-label="Asset value" class="num-cell">${inr(assetVal)}</td>
+      <td data-label="Progress">${pct===null ? '<span style="color:var(--text-dim);">No plan</span>' : `<span class="mini-bar-track"><span class="mini-bar-fill" style="width:${pct}%;"></span></span>${pct}%`}</td>
+      <td data-label="Flags"><div class="flag-row">${flags.join('')}</div></td>
+    </tr>`;
+  }).join('');
+
+  const overallProgress = progressCount ? Math.round(progressSum/progressCount) : 0;
+  const recentIncidents = [...state.incidents].sort((a,b)=>new Date(b.dateTime)-new Date(a.dateTime)).slice(0,6);
+  const incidentRows = recentIncidents.map(i => `
+    <tr>
+      <td data-label="Date">${new Date(i.dateTime).toLocaleDateString(undefined,{day:'2-digit',month:'short'})}</td>
+      <td data-label="Site">${siteCode(i.siteId)||i.siteId}</td>
+      <td data-label="Type">${escapeHtml(i.type)}</td>
+      <td data-label="Severity"><span class="pill ${i.severity==='Critical'||i.severity==='High'?'pill-bad':(i.severity==='Medium'?'pill-warn':'pill-ok')}">${i.severity}</span></td>
+      <td data-label="Status"><span class="pill">${i.status}</span></td>
+    </tr>`).join('');
+
+  const siteTypeCounts = {};
+  SITES.forEach(s => { siteTypeCounts[s.status] = (siteTypeCounts[s.status]||0)+1; });
+
+  el('content').innerHTML = `
+    <div class="page-head">
+      <h1>Corporate Overview — All Sites</h1>
+      <div class="date">${new Date().toLocaleDateString(undefined,{weekday:'long', day:'2-digit', month:'long', year:'numeric'})} · <button class="btn btn-ghost no-print" style="padding:3px 9px; font-size:11px;" id="printBtn">Print / Export</button></div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi"><div class="num">${totalPersonnel}</div><div class="lbl">Personnel present today (all sites)</div></div>
+      <div class="kpi"><div class="num">${inr(totalAssetValue)}</div><div class="lbl">Total asset value (stock + installed)</div></div>
+      <div class="kpi ${totalOpenIncidents>0?'bad':'ok'}"><div class="num">${totalOpenIncidents}</div><div class="lbl">Open security incidents</div></div>
+      <div class="kpi ${totalDelayed>0?'warn':'ok'}"><div class="num">${totalDelayed}</div><div class="lbl">Work activities delayed</div></div>
+      <div class="kpi"><div class="num">${overallProgress}%</div><div class="lbl">Average work progress</div></div>
+      <div class="kpi"><div class="num">${SITES.length}</div><div class="lbl">Total sites (${siteTypeCounts['Construction']||0} construction, ${siteTypeCounts['O&M']||0} O&amp;M)</div></div>
+    </div>
+
+    <div class="section-title">Site-wise Summary <span class="tag">${allSitesForTotals.length} sites</span></div>
+    <div class="card" style="overflow-x:auto; padding:0;">
+      <table>
+        <thead><tr><th>Site</th><th>Personnel present</th><th>Asset value</th><th>Work progress</th><th>Flags</th></tr></thead>
+        <tbody>${siteRows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No sites configured.</div></td></tr>`}</tbody>
+      </table>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <div class="section-title">Recent Incidents <span class="tag">last 6</span></div>
+        <div class="card" style="overflow-x:auto; padding:0;">
+          <table>
+            <thead><tr><th>Date</th><th>Site</th><th>Type</th><th>Severity</th><th>Status</th></tr></thead>
+            <tbody>${incidentRows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No incidents on record.</div></td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <div class="section-title">Portfolio Mix</div>
+        <div class="card">
+          ${['Solar','Telecom','Railway Kavach'].map(t => {
+            const count = SITES.filter(s=>s.type===t).length;
+            if(count===0) return '';
+            return `<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;"><span>${t}</span><span class="num-cell" style="font-family:var(--font-mono);">${count} site${count>1?'s':''}</span></div>`;
+          }).join('')}
+          <div style="display:flex; justify-content:space-between; padding:8px 0; font-size:13px;"><span style="color:var(--text-dim);">Handed over</span><span class="num-cell" style="font-family:var(--font-mono); color:var(--text-dim);">${siteTypeCounts['Handed Over']||0} site${(siteTypeCounts['Handed Over']||0)!==1?'s':''}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="desc-block no-print" style="margin-top:6px;">This dashboard reads directly from the Attendance, Stock Accounting, Security, and Work Progress modules — no data is entered here. Once all modules are hosted and connected to the same OneDrive folder, this view updates automatically as site teams log data.</div>
+  `;
+  el('printBtn').addEventListener('click', () => window.print());
+}
+
+/* ===================== MISC ===================== */
+function openModal(id){ el(id).classList.add('show'); }
+function closeModal(id){ el(id).classList.remove('show'); }
+function updateConnPill(){
+  el('connDot').classList.toggle('on', state.connected);
+  el('connLabel').textContent = state.connected ? 'OneDrive connected' : 'Demo mode';
+  el('connectBtn').textContent = state.connected ? 'Reconnect' : 'Connect OneDrive';
+  el('demoBanner').style.display = state.connected ? 'none' : 'flex';
+}
+
+/* ===================== INIT ===================== */
+async function init(){
+  updateConnPill();
+  await loadAll();
+  render();
+
+  el('refreshBtn').addEventListener('click', async () => { await loadAll(); render(); });
+  el('moduleNavSelect').addEventListener('change', () => {
+    const val = el('moduleNavSelect').value;
+    if(!val) return;
+    if(window.parent !== window){
+      window.parent.postMessage({ type:'sitewatch-navigate', page: val }, '*');
+    } else {
+      window.location.href = val;
+    }
+    el('moduleNavSelect').value = '';
+  });
+  el('connectBtn').addEventListener('click', connectOneDrive);
+  el('settingsBtn').addEventListener('click', () => { el('cfgClientId').value=CONFIG.clientId; el('cfgTenantId').value=CONFIG.tenantId; el('cfgDriveId').value=CONFIG.driveId; openModal('settingsOverlay'); });
+  el('saveSettingsBtn').addEventListener('click', () => {
+    CONFIG.clientId = el('cfgClientId').value.trim(); CONFIG.tenantId = el('cfgTenantId').value.trim()||'common'; CONFIG.driveId = el('cfgDriveId').value.trim();
+    closeModal('settingsOverlay');
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('.overlay').classList.remove('show')));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if(e.target===ov) ov.classList.remove('show'); }));
+}
+init();
+</script>
+</body>
+</html>

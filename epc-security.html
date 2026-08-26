@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SiteWatch — Security</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal/2.38.3/msal-browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#12161B; --panel:#1A2027; --panel-2:#212A33; --border:#2C3540;
+    --text:#E7EBEF; --text-dim:#8D98A6; --accent:#E8622C; --accent-soft:rgba(232,98,44,0.14);
+    --ok:#4E9E6E; --warn:#E0A83C; --bad:#D6415A; --info:#5B9BD5;
+    --font-display:'Oswald',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:var(--font-body); height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  #app{ display:flex; flex-direction:column; height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:14px; padding:0 18px; height:58px; flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:26px; height:26px; background:var(--accent); clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); flex:0 0 auto; }
+  .brand-text{ font-family:var(--font-display); font-weight:600; font-size:18px; letter-spacing:0.5px; }
+  .brand-text small{ display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); font-weight:400; letter-spacing:1px; }
+  .topbar-spacer{ flex:1; }
+  select, input, textarea{ font-family:var(--font-body); background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px; }
+  select:focus, input:focus, textarea:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .conn-pill{ display:flex; align-items:center; gap:7px; font-family:var(--font-mono); font-size:11px; padding:6px 10px; border-radius:20px; border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); }
+  .conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .conn-dot.on{ background:var(--ok); }
+  .btn{ font-family:var(--font-body); font-weight:600; font-size:13px; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; transition:filter .12s ease; white-space:nowrap; }
+  .btn:hover{ filter:brightness(1.12); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn-accent{ background:var(--accent); color:#160D08; }
+  .btn-ghost{ background:transparent; color:var(--text-dim); border:1px solid var(--border); }
+  .btn-sm{ padding:5px 10px; font-size:12px; }
+  .btn-icon{ background:transparent; color:var(--text-dim); border:1px solid var(--border); width:34px; height:34px; border-radius:6px; font-size:15px; }
+
+  .tabs{ display:flex; gap:2px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--border); flex:0 0 auto; overflow-x:auto; }
+  .tab{ padding:12px 16px; font-size:13px; font-weight:600; color:var(--text-dim); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tab:hover{ color:var(--text); }
+  .tab.active{ color:var(--accent); border-bottom-color:var(--accent); }
+
+  .content{ flex:1; overflow-y:auto; padding:20px; }
+  .toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .toolbar .grow{ flex:1; min-width:160px; }
+
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  .grid-summary{ display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .stat .num{ font-family:var(--font-display); font-size:26px; font-weight:600; color:var(--accent); }
+  .stat.warn .num{ color:var(--warn); }
+  .stat.bad .num{ color:var(--bad); }
+  .stat .lbl{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; padding:8px 10px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  tbody td{ padding:9px 10px; border-bottom:1px solid var(--border); }
+  tbody tr:hover{ background:var(--panel-2); }
+  .num-cell{ font-family:var(--font-mono); text-align:right; }
+  .pill{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); }
+  .pill-ok{ color:var(--ok); border-color:var(--ok); }
+  .pill-warn{ color:var(--warn); border-color:var(--warn); }
+  .pill-bad{ color:var(--bad); border-color:var(--bad); }
+  .eq-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:4px; }
+  .eq-yes{ background:var(--ok); }
+  .eq-no{ background:var(--bad); }
+
+  .overlay{ position:fixed; inset:0; background:rgba(6,8,10,0.6); display:none; align-items:stretch; justify-content:flex-end; z-index:50; }
+  .overlay.show{ display:flex; }
+  .overlay.center-mode{ justify-content:center; align-items:center; }
+  .panel{ width:min(520px,96vw); background:var(--panel); border-left:1px solid var(--border); height:100%; overflow-y:auto; padding:22px 24px 40px; position:relative; }
+  .panel.center{ width:min(460px,92vw); border-left:none; border-radius:10px; border:1px solid var(--border); height:auto; max-height:88vh; }
+  .panel h2{ font-family:var(--font-display); font-size:20px; font-weight:600; margin-bottom:4px; }
+  .panel .sub{ color:var(--text-dim); font-size:12.5px; margin-bottom:20px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12px; color:var(--text-dim); margin-bottom:5px; font-weight:500; }
+  .field select, .field input, .field textarea{ width:100%; }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .checkrow{ display:flex; flex-wrap:wrap; gap:14px; margin-top:4px; }
+  .checkrow label{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text); font-weight:400; }
+  .panel-actions{ display:flex; gap:10px; margin-top:22px; }
+  .close-x{ position:absolute; top:16px; right:16px; }
+  .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:60px 20px; color:var(--text-dim); text-align:center; }
+  .empty-state .glyph{ font-size:32px; opacity:0.4; }
+  .banner{ background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent); font-size:12px; padding:8px 20px; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .banner b{ font-weight:600; }
+  .desc-block{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:12px; font-size:11.5px; line-height:1.6; }
+  .map-frame{ width:100%; border-radius:8px; border:1px solid var(--border); background:var(--panel-2); display:flex; align-items:center; justify-content:center; min-height:220px; overflow:hidden; }
+  .map-frame img{ width:100%; display:block; }
+  .pocket-tag{ display:inline-flex; align-items:center; gap:6px; background:var(--panel-2); border:1px solid var(--border); border-radius:20px; padding:5px 10px 5px 12px; font-size:12px; margin:0 6px 6px 0; }
+  .pocket-tag button{ background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:12px; }
+  .cam-row{ display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); }
+  .cam-row:last-child{ border-bottom:none; }
+  .cam-row .grow{ flex:1; }
+  .link-inline{ color:var(--accent); text-decoration:none; font-size:12.5px; font-weight:600; }
+  .link-inline:hover{ text-decoration:underline; }
+  code{ font-family:var(--font-mono); background:var(--panel-2); padding:1px 5px; border-radius:3px; font-size:11.5px; }
+  .print-header{ display:none; }
+
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:5px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #printArea, #printArea *{ visibility:visible; }
+    #printArea{ position:absolute; left:0; top:0; width:100%; padding:10px 0; }
+    .no-print{ display:none !important; }
+    body{ background:#fff; color:#111; overflow:visible; }
+    .stat, .card{ border:1px solid #999; background:#fff; break-inside:avoid; }
+    .stat .num{ color:#111; }
+    thead th{ background:#fff; color:#333; border-bottom:1px solid #999; }
+    tbody td{ border-bottom:1px solid #ddd; }
+    .print-header{ display:block; margin-bottom:16px; }
+    .print-header .t{ font-family:var(--font-display); font-size:20px; font-weight:600; color:#111; }
+    .print-header .s{ font-family:var(--font-mono); font-size:11px; color:#555; margin-top:4px; }
+  }
+
+  @media (max-width:760px){
+    .row2, .row3{ grid-template-columns:1fr; }
+    table, thead, tbody, th, td, tr{ display:block; }
+    thead{ display:none; }
+    tbody tr{ margin-bottom:10px; border:1px solid var(--border); border-radius:8px; }
+    tbody td{ display:flex; justify-content:space-between; border-bottom:1px solid var(--border); }
+    tbody td::before{ content:attr(data-label); font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">SITEWATCH<small>SECURITY · EPC SITE OPS</small></div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="conn-pill" id="connPill"><span class="conn-dot" id="connDot"></span><span id="connLabel">Demo mode</span></div>
+    <button class="btn btn-ghost" id="connectBtn">Connect OneDrive</button>
+    <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+
+  <div class="banner" id="demoBanner">
+    <span>●</span> <b>Demo Mode</b> — data stored locally for this preview only. Host this file at a real URL and connect OneDrive (⚙) to sync with the other modules.
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="daily">Daily Security Status</div>
+    <div class="tab" data-tab="guards">Guard Roster</div>
+    <div class="tab" data-tab="patrol">Patrol Duty Log</div>
+    <div class="tab" data-tab="map">Site Map &amp; Cameras</div>
+    <div class="tab" data-tab="incidents">Incidents</div>
+    <div class="tab" data-tab="reports">Reports</div>
+  </div>
+
+  <div class="content" id="content"></div>
+</div>
+
+<!-- Daily Status Form -->
+<div class="overlay" id="dailyOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Daily Security Status</h2>
+    <div class="sub">Filled once daily by the site security officer / Project Manager.</div>
+    <form id="dailyForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="dSite" required></select></div>
+        <div class="field"><label>Date *</label><input type="date" id="dDate" required></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Guards on duty — Day shift</label><input type="number" min="0" id="dGuardsDay"></div>
+        <div class="field"><label>Guards on duty — Night shift</label><input type="number" min="0" id="dGuardsNight"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Perimeter lights — installed</label><input type="number" min="0" id="dLightsInstalled"></div>
+        <div class="field"><label>Perimeter lights — functional</label><input type="number" min="0" id="dLightsFunctional"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>CCTV cameras — installed</label><input type="number" min="0" id="dCamerasInstalled"></div>
+        <div class="field"><label>CCTV cameras — functional</label><input type="number" min="0" id="dCamerasFunctional"></div>
+      </div>
+      <div class="field"><label>Perimeter fencing status *</label>
+        <select id="dFencingStatus" required><option>Intact</option><option>Damaged</option><option>Breached</option></select>
+      </div>
+      <div class="field"><label>Fencing / equipment remarks</label><textarea id="dFencingRemarks" style="min-height:60px;" placeholder="Note location and nature of any damage"></textarea></div>
+      <div class="field"><label>Filled by *</label><input type="text" id="dFilledBy" required></div>
+      <div class="field"><label>General remarks</label><textarea id="dRemarks" style="min-height:60px;"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save daily status</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Guard Form -->
+<div class="overlay" id="guardOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="guardFormTitle">Add Guard</h2>
+    <form id="guardForm">
+      <div class="row2">
+        <div class="field"><label>Full name *</label><input type="text" id="qName" required></div>
+        <div class="field"><label>Security firm</label><input type="text" id="qFirm" placeholder="e.g. Shield Security Services"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="qSite" required></select></div>
+        <div class="field"><label>Designation</label>
+          <select id="qDesignation"><option>Guard</option><option>Patrol Officer</option><option>Supervisor</option></select>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Shift *</label><select id="qShift" required><option>Day</option><option>Night</option></select></div>
+        <div class="field"><label>Contact number</label><input type="tel" id="qContact"></div>
+      </div>
+      <div class="field"><label>Equipment issued</label>
+        <div class="checkrow">
+          <label><input type="checkbox" id="qUniform"> Uniform</label>
+          <label><input type="checkbox" id="qRaingear"> Rain gear</label>
+          <label><input type="checkbox" id="qTorch"> Searchlight torch</label>
+          <label><input type="checkbox" id="qBaton"> Baton</label>
+          <label><input type="checkbox" id="qWhistle"> Whistle</label>
+        </div>
+      </div>
+      <div class="field"><label>Status</label><select id="qStatus"><option>Active</option><option>Inactive</option></select></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save guard</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Upload Guards panel -->
+<div class="overlay" id="bulkGuardUploadOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Bulk Upload Guards</h2>
+    <div class="sub">Upload an Excel (.xlsx) or CSV file with columns: <code>Name, Firm, Site Code, Designation, Shift, Contact, Uniform, RainGear, Torch, Baton, Whistle, Status</code>. Designation: Guard / Patrol Officer / Supervisor. Shift: Day / Night. Equipment columns accept Yes/No or TRUE/FALSE. Existing guards are matched and updated by Name + Site; new ones are added.</div>
+    <div class="field">
+      <label>Select file</label>
+      <input type="file" id="bulkGuardFileInput" accept=".xlsx,.xls,.csv">
+    </div>
+    <div id="bulkGuardPreview"></div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-accent" id="bulkGuardImportBtn" style="display:none;">Import rows</button>
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Patrol Form -->
+<div class="overlay" id="patrolOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Log Patrol Duty</h2>
+    <form id="patrolForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="ptSite" required></select></div>
+        <div class="field"><label>Date *</label><input type="date" id="ptDate" required></div>
+      </div>
+      <div class="field"><label>Guard *</label><select id="ptGuard" required></select></div>
+      <div class="field"><label>Patrol route / zone</label><input type="text" id="ptZone" placeholder="e.g. North + East perimeter"></div>
+      <div class="field"><label>Time slots</label><input type="text" id="ptSlots" placeholder="e.g. 22:00, 00:00, 02:00, 04:00"></div>
+      <div class="row2">
+        <div class="field"><label>Rounds planned</label><input type="number" min="0" id="ptPlanned" value="4"></div>
+        <div class="field"><label>Rounds completed</label><input type="number" min="0" id="ptCompleted"></div>
+      </div>
+      <div class="field"><label>Remarks</label><textarea id="ptRemarks" style="min-height:60px;"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save patrol log</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Pocket add form -->
+<div class="overlay center-mode" id="pocketOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Add Pocket / Zone</h2>
+    <form id="pocketForm">
+      <div class="field"><label>Pocket / zone name *</label><input type="text" id="pkName" required placeholder="e.g. Pocket 4 — Inverter Yard"></div>
+      <div class="field"><label>Description</label><textarea id="pkDesc" style="min-height:60px;" placeholder="What's located here"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Add pocket</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Camera link form -->
+<div class="overlay center-mode" id="cameraOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Add Camera Feed Link</h2>
+    <div class="sub">Link to your NVR/CCTV software's web viewer or share-link for a specific camera or area, if available.</div>
+    <form id="cameraForm">
+      <div class="field"><label>Camera / area label *</label><input type="text" id="cmLabel" required placeholder="e.g. Main Gate PTZ, Store Yard Cam 3"></div>
+      <div class="field"><label>Feed URL *</label><input type="url" id="cmUrl" required placeholder="https://your-nvr-portal.example.com/camera/3"></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Add camera link</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay center-mode" id="settingsOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>OneDrive Connection</h2>
+    <div class="sub">Uses the same shared app folder as the other SiteWatch modules.</div>
+    <div class="field"><label>Azure AD App (client) ID</label><input type="text" id="cfgClientId"></div>
+    <div class="field"><label>Tenant ID (or "common")</label><input type="text" id="cfgTenantId"></div>
+    <div class="field"><label>Shared drive ID (optional)</label><input type="text" id="cfgDriveId"></div>
+    <div class="desc-block">This page must be hosted at a real URL for Microsoft sign-in to work, and that URL registered as a redirect URI on the Azure AD app.</div>
+    <div class="panel-actions">
+      <button class="btn btn-accent" id="saveSettingsBtn">Save settings</button>
+      <button class="btn btn-ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  clientId: "", tenantId: "common", driveId: "",
+  appFolder: "Apps/EPC-SiteManagement",
+  redirectUri: window.location.origin + window.location.pathname
+};
+
+let SITES = [
+  { id:"site-a", name:"Solar Park — Site A", code:"SPA", type:"Solar", location:"Anantapur, Andhra Pradesh", lat:17.6868, lng:83.2185, status:"Construction", handoverDate:"" },
+  { id:"site-b", name:"Solar Park — Site B", code:"SPB", type:"Solar", location:"Jodhpur, Rajasthan", lat:26.9124, lng:70.9083, status:"O&M", handoverDate:"" },
+  { id:"tt-north", name:"Telecom Towers — North Cluster", code:"TTN", type:"Telecom", location:"Delhi NCR", lat:28.7041, lng:77.1025, status:"Construction", handoverDate:"" },
+  { id:"tt-south", name:"Telecom Towers — South Cluster", code:"TTS", type:"Telecom", location:"Chennai, Tamil Nadu", lat:13.0827, lng:80.2707, status:"O&M", handoverDate:"" }
+];
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+
+/* ===================== STATE ===================== */
+let state = {
+  dailyStatus: [], guards: [], patrols: [], siteConfig: {}, incidents: [],
+  activeTab: 'daily', connected: false,
+  mapSite: SITES[0].id,
+  editingGuardId: null,
+  graph: {}
+};
+
+/* ===================== STORAGE ADAPTER ===================== */
+const DemoAdapter = {
+  async load(key){ try{ const r = await window.storage.get(key,false); return r ? JSON.parse(r.value) : null; }catch(e){ return null; } },
+  async save(key, val){ try{ await window.storage.set(key, JSON.stringify(val), false); }catch(e){ console.warn('save failed',key,e); } }
+};
+const OneDriveAdapter = {
+  async ensureAppFolder(){
+    const base = state.graph.driveBase; const parts = CONFIG.appFolder.split('/'); let current='';
+    for(const part of parts){
+      current = current ? current+'/'+part : part;
+      try{ await graphFetch(`${base}/root:/${current}`); }
+      catch(e){
+        const parent = current.includes('/') ? current.split('/').slice(0,-1).join('/') : '';
+        const parentUrl = parent ? `${base}/root:/${parent}:/children` : `${base}/root/children`;
+        await graphFetch(parentUrl, 'POST', { name:part, folder:{}, "@microsoft.graph.conflictBehavior":"replace" });
+      }
+    }
+  },
+  async load(key){
+    try{ await this.ensureAppFolder(); return await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`); }
+    catch(e){ return null; }
+  },
+  async save(key, val){
+    await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`, 'PUT', val, true);
+  }
+};
+function adapter(){ return state.connected ? OneDriveAdapter : DemoAdapter; }
+
+async function graphFetch(url, method='GET', body=null, isRaw=false){
+  const token = await getAccessToken();
+  const headers = { Authorization:`Bearer ${token}` };
+  let payload;
+  if(body!==null){ headers['Content-Type']='application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(url,{ method, headers, body:payload });
+  if(!res.ok) throw new Error(`Graph error ${res.status}`);
+  if(method==='GET' && !isRaw) return null;
+  const text = await res.text();
+  try{ return JSON.parse(text); }catch(e){ return text; }
+}
+async function getAccessToken(){
+  const app = state.graph.msalApp, account = state.graph.account;
+  const request = { scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account };
+  try{ return (await app.acquireTokenSilent(request)).accessToken; }
+  catch(e){ return (await app.acquireTokenPopup(request)).accessToken; }
+}
+async function connectOneDrive(){
+  if(typeof msal === 'undefined'){ alert("Microsoft sign-in library did not load (expected inside the Claude preview). Host this file at a real URL to enable OneDrive sign-in."); return; }
+  if(!CONFIG.clientId){ openModal('settingsOverlay'); return; }
+  try{
+    const app = new msal.PublicClientApplication({ auth:{ clientId:CONFIG.clientId, authority:`https://login.microsoftonline.com/${CONFIG.tenantId||'common'}`, redirectUri:CONFIG.redirectUri }, cache:{ cacheLocation:"sessionStorage" } });
+    await app.initialize();
+    let account = null;
+    const existing = app.getAllAccounts();
+    if(existing.length){
+      try{ const silent = await app.acquireTokenSilent({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account: existing[0] }); account = silent.account; }
+      catch(silentErr){ /* fall through to popup */ }
+    }
+    if(!account){
+      const loginResp = await app.loginPopup({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"] });
+      account = loginResp.account;
+    }
+    state.graph.msalApp = app; state.graph.account = account;
+    state.graph.driveBase = CONFIG.driveId ? `https://graph.microsoft.com/v1.0/drives/${CONFIG.driveId}` : `https://graph.microsoft.com/v1.0/me/drive`;
+    state.connected = true; updateConnPill();
+    if(window.parent !== window) window.parent.postMessage({ type:'sitewatch-connected' }, '*');
+    await loadAll(); renderTab();
+  }catch(e){ console.error(e); alert("OneDrive sign-in failed: "+e.message); }
+}
+
+window.addEventListener('message', (ev) => {
+  if(!ev.data || typeof ev.data !== 'object') return;
+  if(ev.data.type === 'sitewatch-config'){
+    if(ev.data.clientId) CONFIG.clientId = ev.data.clientId;
+    if(ev.data.tenantId) CONFIG.tenantId = ev.data.tenantId;
+    if(ev.data.driveId) CONFIG.driveId = ev.data.driveId;
+  }
+  if(ev.data.type === 'sitewatch-connect' && !state.connected){ connectOneDrive(); }
+});
+
+/* ===================== HELPERS ===================== */
+function el(id){ return document.getElementById(id); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function siteName(id){ const s=SITES.find(x=>x.id===id); return s?s.name:id; }
+function siteCode(id){ const s=SITES.find(x=>x.id===id); return s?s.code:''; }
+function siteById(id){ return SITES.find(s=>s.id===id); }
+function uid(prefix){ return prefix+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function formatDate(iso){ if(!iso) return '—'; const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}); }
+function cfg(siteId){ if(!state.siteConfig[siteId]) state.siteConfig[siteId] = { mapDataUrl:null, pockets:[], cameras:[] }; return state.siteConfig[siteId]; }
+function statusToday(siteId){ return state.dailyStatus.find(d=>d.siteId===siteId && d.date===todayStr()); }
+
+/* ===================== SEED ===================== */
+function seedIfEmpty(){
+  if(state.guards.length===0){
+    state.guards = [
+      { id:uid('g'), name:'Suresh Yadav', firm:'Shield Security Services', siteId:'site-a', designation:'Guard', shift:'Day', contact:'9876500003', uniform:true, raingear:true, torch:true, baton:true, whistle:true, status:'Active' },
+      { id:uid('g'), name:'Manoj Kumar', firm:'Shield Security Services', siteId:'site-a', designation:'Guard', shift:'Night', contact:'9876500004', uniform:true, raingear:false, torch:true, baton:true, whistle:true, status:'Active' },
+      { id:uid('g'), name:'Ravi Teja', firm:'Shield Security Services', siteId:'site-a', designation:'Supervisor', shift:'Night', contact:'9876500009', uniform:true, raingear:true, torch:true, baton:true, whistle:true, status:'Active' },
+      { id:uid('g'), name:'Ashok Reddy', firm:'Falcon Guard Force', siteId:'tt-north', designation:'Guard', shift:'Day', contact:'9876500008', uniform:true, raingear:true, torch:false, baton:true, whistle:true, status:'Active' }
+    ];
+  }
+  if(state.dailyStatus.length===0){
+    state.dailyStatus = [
+      { id:uid('ds'), date:todayStr(), siteId:'site-a', guardsDay:3, guardsNight:4, lightsInstalled:36, lightsFunctional:34, camerasInstalled:12, camerasFunctional:11, fencingStatus:'Intact', fencingRemarks:'', filledBy:'Amit Verma, PM', remarks:'' },
+      { id:uid('ds'), date:todayStr(), siteId:'tt-north', guardsDay:2, guardsNight:2, lightsInstalled:8, lightsFunctional:8, camerasInstalled:4, camerasFunctional:4, fencingStatus:'Intact', fencingRemarks:'', filledBy:'Deepak Singh, PM', remarks:'' }
+    ];
+  }
+  if(state.patrols.length===0){
+    const g = state.guards.find(x=>x.siteId==='site-a' && x.shift==='Night');
+    if(g) state.patrols.push({ id:uid('pt'), date:todayStr(), siteId:'site-a', guardId:g.id, zone:'North + East perimeter', slots:'22:00, 00:00, 02:00, 04:00', planned:4, completed:4, remarks:'All rounds clear' });
+  }
+  if(!state.siteConfig['site-a']){
+    state.siteConfig['site-a'] = { mapDataUrl:null, pockets:[
+      { id:uid('pk'), name:'Pocket 1 — Block A MMS', description:'Panel mounting area, Block A' },
+      { id:uid('pk'), name:'Pocket 2 — Inverter Yard', description:'Inverter and MCR building' },
+      { id:uid('pk'), name:'Store Yard', description:'Main material store and GRN receiving' }
+    ], cameras:[
+      { id:uid('cm'), label:'Main Gate PTZ', url:'' },
+      { id:uid('cm'), label:'Store Yard Cam 1', url:'' }
+    ]};
+  }
+}
+
+async function loadAll(){
+  const a = adapter();
+  const savedSites = await a.load('sites');
+  if(savedSites && savedSites.length) SITES = savedSites;
+  state.dailyStatus = (await a.load('security_daily')) || [];
+  state.guards = (await a.load('guards')) || [];
+  state.patrols = (await a.load('patrols')) || [];
+  state.siteConfig = (await a.load('site_config')) || {};
+  seedIfEmpty();
+  await persistAll();
+  await loadIncidentsForDisplay();
+}
+async function persistAll(){
+  const a = adapter();
+  await a.save('sites', SITES);
+  await a.save('security_daily', state.dailyStatus);
+  await a.save('guards', state.guards);
+  await a.save('patrols', state.patrols);
+  await a.save('site_config', state.siteConfig);
+}
+async function loadIncidentsForDisplay(){
+  try{
+    if(state.connected){
+      state.incidents = (await OneDriveAdapter.load('incidents')) || [];
+    } else {
+      const r = await window.storage.get('sitewatch_incidents', false);
+      state.incidents = r ? JSON.parse(r.value) : [];
+    }
+  }catch(e){ state.incidents = []; }
+}
+
+/* ===================== RENDER: TABS ===================== */
+function renderTab(){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===state.activeTab));
+  if(state.activeTab==='daily') renderDaily();
+  else if(state.activeTab==='guards') renderGuards();
+  else if(state.activeTab==='patrol') renderPatrol();
+  else if(state.activeTab==='map') renderMap();
+  else if(state.activeTab==='incidents') renderIncidents();
+  else if(state.activeTab==='reports') renderReports();
+}
+
+/* ---------- Daily Security Status ---------- */
+function renderDaily(){
+  const date = todayStr();
+  let lightsInst=0, lightsFunc=0, camInst=0, camFunc=0, guardTotal=0, breachedSites=0;
+  const rows = SITES.map(s => {
+    const d = state.dailyStatus.find(x=>x.siteId===s.id && x.date===date);
+    if(d){
+      lightsInst+=d.lightsInstalled||0; lightsFunc+=d.lightsFunctional||0;
+      camInst+=d.camerasInstalled||0; camFunc+=d.camerasFunctional||0;
+      guardTotal += (d.guardsDay||0)+(d.guardsNight||0);
+      if(d.fencingStatus!=='Intact') breachedSites++;
+    }
+    const lightsPill = !d ? '' : (d.lightsFunctional<d.lightsInstalled ? 'pill-warn' : 'pill-ok');
+    const camPill = !d ? '' : (d.camerasFunctional<d.camerasInstalled ? 'pill-warn' : 'pill-ok');
+    const fencePill = !d ? '' : (d.fencingStatus==='Intact' ? 'pill-ok' : (d.fencingStatus==='Damaged' ? 'pill-warn' : 'pill-bad'));
+    return `<tr>
+      <td data-label="Site"><b>${s.name}</b><br><span style="color:var(--text-dim); font-family:var(--font-mono); font-size:10.5px;">${s.code}</span></td>
+      <td data-label="Guards (D/N)" class="num-cell">${d ? `${d.guardsDay}/${d.guardsNight}` : '—'}</td>
+      <td data-label="Lights">${d ? `<span class="pill ${lightsPill}">${d.lightsFunctional}/${d.lightsInstalled}</span>` : '<span style="color:var(--text-dim);">Not filled</span>'}</td>
+      <td data-label="Cameras">${d ? `<span class="pill ${camPill}">${d.camerasFunctional}/${d.camerasInstalled}</span>` : '<span style="color:var(--text-dim);">Not filled</span>'}</td>
+      <td data-label="Fencing">${d ? `<span class="pill ${fencePill}">${d.fencingStatus}</span>` : '—'}</td>
+      <td data-label="Filled by">${d ? escapeHtml(d.filledBy) : '—'}</td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="grid-summary">
+      <div class="stat"><div class="num">${guardTotal}</div><div class="lbl">Guards on duty (all sites)</div></div>
+      <div class="stat ${lightsFunc<lightsInst?'warn':''}"><div class="num">${lightsFunc}/${lightsInst}</div><div class="lbl">Perimeter lights functional</div></div>
+      <div class="stat ${camFunc<camInst?'warn':''}"><div class="num">${camFunc}/${camInst}</div><div class="lbl">CCTV cameras functional</div></div>
+      <div class="stat ${breachedSites>0?'bad':''}"><div class="num">${breachedSites}</div><div class="lbl">Sites with fencing issues</div></div>
+    </div>
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addDailyBtn">+ Fill today's status</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Site</th><th>Guards (D/N)</th><th>Lights</th><th>Cameras</th><th>Fencing</th><th>Filled by</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">Showing ${formatDate(date)}. Lights/cameras shown as functional/installed.</div>
+  `;
+  el('addDailyBtn').addEventListener('click', openDailyForm);
+}
+
+function openDailyForm(){
+  el('dailyForm').reset();
+  el('dSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  el('dDate').value = todayStr();
+  el('dSite').addEventListener('change', prefillDailyIfExists);
+  prefillDailyIfExists();
+  openModal('dailyOverlay');
+}
+function prefillDailyIfExists(){
+  const existing = state.dailyStatus.find(d=>d.siteId===el('dSite').value && d.date===el('dDate').value);
+  if(existing){
+    el('dGuardsDay').value=existing.guardsDay; el('dGuardsNight').value=existing.guardsNight;
+    el('dLightsInstalled').value=existing.lightsInstalled; el('dLightsFunctional').value=existing.lightsFunctional;
+    el('dCamerasInstalled').value=existing.camerasInstalled; el('dCamerasFunctional').value=existing.camerasFunctional;
+    el('dFencingStatus').value=existing.fencingStatus; el('dFencingRemarks').value=existing.fencingRemarks||'';
+    el('dFilledBy').value=existing.filledBy; el('dRemarks').value=existing.remarks||'';
+  }
+}
+async function submitDailyForm(ev){
+  ev.preventDefault();
+  const siteId = el('dSite').value, date = el('dDate').value;
+  const record = { id: (state.dailyStatus.find(d=>d.siteId===siteId&&d.date===date)||{}).id || uid('ds'),
+    date, siteId,
+    guardsDay:parseInt(el('dGuardsDay').value)||0, guardsNight:parseInt(el('dGuardsNight').value)||0,
+    lightsInstalled:parseInt(el('dLightsInstalled').value)||0, lightsFunctional:parseInt(el('dLightsFunctional').value)||0,
+    camerasInstalled:parseInt(el('dCamerasInstalled').value)||0, camerasFunctional:parseInt(el('dCamerasFunctional').value)||0,
+    fencingStatus:el('dFencingStatus').value, fencingRemarks:el('dFencingRemarks').value,
+    filledBy:el('dFilledBy').value, remarks:el('dRemarks').value };
+  const idx = state.dailyStatus.findIndex(d=>d.id===record.id);
+  if(idx>=0) state.dailyStatus[idx]=record; else state.dailyStatus.push(record);
+  await persistAll();
+  closeModal('dailyOverlay');
+  renderDaily();
+}
+
+/* ---------- Guards ---------- */
+function renderGuards(){
+  const rows = state.guards.map(g => {
+    const eq = [['U',g.uniform],['R',g.raingear],['T',g.torch],['B',g.baton],['W',g.whistle]];
+    const eqHtml = eq.map(([l,v])=>`<span class="eq-dot ${v?'eq-yes':'eq-no'}" title="${l}"></span>`).join('');
+    return `<tr>
+      <td data-label="Name"><b>${escapeHtml(g.name)}</b><br><span style="color:var(--text-dim); font-size:11px;">${escapeHtml(g.firm||'—')}</span></td>
+      <td data-label="Site">${siteCode(g.siteId)}</td>
+      <td data-label="Designation">${g.designation}</td>
+      <td data-label="Shift"><span class="pill">${g.shift}</span></td>
+      <td data-label="Equipment">${eqHtml}</td>
+      <td data-label="Contact">${escapeHtml(g.contact||'—')}</td>
+      <td data-label="Status"><span class="pill ${g.status==='Active'?'pill-ok':''}">${g.status}</span></td>
+      <td data-label="Edit"><button class="btn btn-ghost btn-sm" data-guard-edit="${g.id}">Edit</button></td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-ghost" id="downloadGuardTemplateBtn">Download Excel template</button><button class="btn btn-ghost" id="bulkGuardUploadBtn">Bulk upload (Excel)</button><button class="btn btn-accent" id="addGuardBtn">+ Add guard</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Name</th><th>Site</th><th>Designation</th><th>Shift</th><th>Equipment (U/R/T/B/W)</th><th>Contact</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="8"><div class="empty-state"><div class="glyph">◇</div>No guards added yet.</div></td></tr>`}</tbody></table>
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-dim);">U = Uniform · R = Rain gear · T = Torch · B = Baton · W = Whistle. Green = issued.</div>
+  `;
+  el('addGuardBtn').addEventListener('click', () => openGuardForm(null));
+  el('bulkGuardUploadBtn').addEventListener('click', () => { el('bulkGuardFileInput').value=''; el('bulkGuardPreview').innerHTML=''; el('bulkGuardImportBtn').style.display='none'; openModal('bulkGuardUploadOverlay'); });
+  el('downloadGuardTemplateBtn').addEventListener('click', downloadGuardTemplate);
+  document.querySelectorAll('[data-guard-edit]').forEach(btn => btn.addEventListener('click', () => openGuardForm(btn.dataset.guardEdit)));
+}
+
+function openGuardForm(guardId){
+  state.editingGuardId = guardId;
+  el('guardForm').reset();
+  el('qSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  el('guardFormTitle').textContent = guardId ? 'Edit Guard' : 'Add Guard';
+  if(guardId){
+    const g = state.guards.find(x=>x.id===guardId);
+    el('qName').value=g.name; el('qFirm').value=g.firm||''; el('qSite').value=g.siteId; el('qDesignation').value=g.designation;
+    el('qShift').value=g.shift; el('qContact').value=g.contact||''; el('qStatus').value=g.status;
+    el('qUniform').checked=!!g.uniform; el('qRaingear').checked=!!g.raingear; el('qTorch').checked=!!g.torch; el('qBaton').checked=!!g.baton; el('qWhistle').checked=!!g.whistle;
+  }
+  openModal('guardOverlay');
+}
+async function submitGuardForm(ev){
+  ev.preventDefault();
+  const guard = { id: state.editingGuardId || uid('g'), name:el('qName').value, firm:el('qFirm').value, siteId:el('qSite').value,
+    designation:el('qDesignation').value, shift:el('qShift').value, contact:el('qContact').value, status:el('qStatus').value,
+    uniform:el('qUniform').checked, raingear:el('qRaingear').checked, torch:el('qTorch').checked, baton:el('qBaton').checked, whistle:el('qWhistle').checked };
+  const idx = state.guards.findIndex(g=>g.id===guard.id);
+  if(idx>=0) state.guards[idx]=guard; else state.guards.push(guard);
+  await persistAll();
+  closeModal('guardOverlay');
+  renderGuards();
+}
+
+/* ---------- Bulk Upload Guards (Excel/CSV) ---------- */
+let bulkGuardParsedRows = [];
+function downloadGuardTemplate(){
+  const headers = ['Name','Firm','Site Code','Designation','Shift','Contact','Uniform','RainGear','Torch','Baton','Whistle','Status'];
+  const sample = [
+    ['Vijay Kumar','Shield Security Services', SITES[0]?.code||'SPA','Guard','Day','9876500020','Yes','Yes','Yes','Yes','Yes','Active'],
+    ['Prakash Rao','Shield Security Services', SITES[0]?.code||'SPA','Guard','Night','9876500021','Yes','No','Yes','Yes','Yes','Active']
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Guards');
+  XLSX.writeFile(wb, 'sitewatch-guard-template.xlsx');
+}
+function truthy(v){ const s = String(v||'').trim().toLowerCase(); return s==='yes'||s==='true'||s==='1'||s==='y'; }
+function handleBulkGuardFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type:'binary' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+    bulkGuardParsedRows = rows.map(r => {
+      const get = (...keys) => { for(const k of keys){ if(r[k]!==undefined && r[k]!=='') return String(r[k]).trim(); } return ''; };
+      const name = get('Name','name');
+      const firm = get('Firm','firm');
+      const siteCodeVal = get('Site Code','SiteCode','Site','site');
+      let designation = get('Designation','designation') || 'Guard';
+      designation = ['Guard','Patrol Officer','Supervisor'].find(d=>d.toLowerCase()===designation.toLowerCase()) || designation;
+      let shift = get('Shift','shift') || 'Day';
+      shift = ['Day','Night'].find(s=>s.toLowerCase()===shift.toLowerCase()) || shift;
+      const contact = get('Contact','contact');
+      let status = get('Status','status') || 'Active';
+      status = ['Active','Inactive'].find(s=>s.toLowerCase()===status.toLowerCase()) || status;
+      const site = SITES.find(s => s.code.toLowerCase()===siteCodeVal.toLowerCase() || s.name.toLowerCase()===siteCodeVal.toLowerCase());
+      const uniform = truthy(get('Uniform','uniform')), raingear = truthy(get('RainGear','Raingear','raingear')), torch = truthy(get('Torch','torch')), baton = truthy(get('Baton','baton')), whistle = truthy(get('Whistle','whistle'));
+      const errors = [];
+      if(!name) errors.push('missing name');
+      if(!site) errors.push('unknown site code');
+      if(!['Guard','Patrol Officer','Supervisor'].includes(designation)) errors.push('invalid designation');
+      if(!['Day','Night'].includes(shift)) errors.push('invalid shift');
+      return { name, firm, siteId: site?site.id:null, siteCodeVal, designation, shift, contact, status, uniform, raingear, torch, baton, whistle, errors };
+    });
+    renderBulkGuardPreview();
+  };
+  reader.readAsBinaryString(file);
+}
+function renderBulkGuardPreview(){
+  const valid = bulkGuardParsedRows.filter(r=>r.errors.length===0);
+  const invalid = bulkGuardParsedRows.filter(r=>r.errors.length>0);
+  const rowsHtml = bulkGuardParsedRows.slice(0,25).map(r => `
+    <tr style="${r.errors.length?'color:var(--bad);':''}">
+      <td data-label="Name">${escapeHtml(r.name)||'—'}</td>
+      <td data-label="Site">${escapeHtml(r.siteCodeVal)||'—'}</td>
+      <td data-label="Designation">${escapeHtml(r.designation)||'—'}</td>
+      <td data-label="Shift">${escapeHtml(r.shift)||'—'}</td>
+      <td data-label="Status">${r.errors.length ? escapeHtml(r.errors.join(', ')) : 'OK'}</td>
+    </tr>`).join('');
+  el('bulkGuardPreview').innerHTML = `
+    <div style="margin:12px 0; font-size:12.5px;">
+      <b style="color:var(--ok);">${valid.length} valid</b>${invalid.length ? ` · <b style="color:var(--bad);">${invalid.length} with errors (will be skipped)</b>` : ''} · ${bulkGuardParsedRows.length} rows read${bulkGuardParsedRows.length>25?' (showing first 25)':''}
+    </div>
+    <div class="card" style="overflow-x:auto; max-height:280px; overflow-y:auto; padding:0;">
+      <table><thead><tr><th>Name</th><th>Site</th><th>Designation</th><th>Shift</th><th>Status</th></tr></thead>
+      <tbody>${rowsHtml || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No rows found in file.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('bulkGuardImportBtn').style.display = valid.length ? 'inline-block' : 'none';
+}
+async function importBulkGuardRows(){
+  const valid = bulkGuardParsedRows.filter(r=>r.errors.length===0);
+  valid.forEach(r => {
+    const existing = state.guards.find(g=>g.name.toLowerCase()===r.name.toLowerCase() && g.siteId===r.siteId);
+    const guard = { id: existing?existing.id:uid('g'), name:r.name, firm:r.firm, siteId:r.siteId, designation:r.designation, shift:r.shift,
+      contact:r.contact, status:r.status, uniform:r.uniform, raingear:r.raingear, torch:r.torch, baton:r.baton, whistle:r.whistle };
+    if(existing){ const idx = state.guards.findIndex(g=>g.id===existing.id); state.guards[idx]=guard; }
+    else state.guards.push(guard);
+  });
+  await persistAll();
+  closeModal('bulkGuardUploadOverlay');
+  renderGuards();
+  alert(`Imported ${valid.length} guard(s).`);
+}
+
+/* ---------- Reports ---------- */
+function exportCsv(filename, headers, rows){
+  const esc = (v) => { const s = String(v==null?'':v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  const csv = [headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function renderReports(){
+  if(!state.reportMode) state.reportMode = 'site';
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-sm" id="reportModeSite">By Site</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeGuard">By Guard</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeDate">By Date Range</button>
+    </div>
+    <div id="reportBody"></div>`;
+  ['reportModeSite','reportModeGuard','reportModeDate'].forEach(id => el(id).addEventListener('click', () => {
+    state.reportMode = id==='reportModeSite'?'site':id==='reportModeGuard'?'guard':'date';
+    renderReports();
+  }));
+  const activeId = state.reportMode==='site'?'reportModeSite':state.reportMode==='guard'?'reportModeGuard':'reportModeDate';
+  el(activeId).style.background = 'var(--accent-soft)'; el(activeId).style.color = 'var(--accent)';
+  if(state.reportMode==='site') renderReportBySite();
+  else if(state.reportMode==='guard') renderReportByGuard();
+  else renderReportByDate();
+}
+
+function renderReportBySite(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpSite">${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpSiteExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpSitePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpSiteResult"></div>`;
+  el('rpSite').addEventListener('change', renderSiteReportResult);
+  el('rpSiteExportBtn').addEventListener('click', exportSiteReport);
+  el('rpSitePrintBtn').addEventListener('click', () => window.print());
+  renderSiteReportResult();
+}
+function siteReportData(){
+  const siteId = el('rpSite').value;
+  const site = siteById(siteId);
+  const history = state.dailyStatus.filter(d=>d.siteId===siteId).sort((a,b)=>b.date.localeCompare(a.date));
+  const guards = state.guards.filter(g=>g.siteId===siteId);
+  const openInc = state.incidents.filter(i=>i.siteId===siteId && (i.status==='Open'||i.status==='Under Investigation')).length;
+  return { site, history, guards, openInc };
+}
+function renderSiteReportResult(){
+  const { site, history, guards, openInc } = siteReportData();
+  const latest = history[0];
+  const rows = history.map(d => `
+    <tr>
+      <td data-label="Date">${formatDate(d.date)}</td>
+      <td data-label="Guards (D/N)" class="num-cell">${d.guardsDay}/${d.guardsNight}</td>
+      <td data-label="Lights" class="num-cell">${d.lightsFunctional}/${d.lightsInstalled}</td>
+      <td data-label="Cameras" class="num-cell">${d.camerasFunctional}/${d.camerasInstalled}</td>
+      <td data-label="Fencing">${d.fencingStatus}</td>
+      <td data-label="Filled by">${escapeHtml(d.filledBy)}</td>
+    </tr>`).join('');
+  el('rpSiteResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Security Report — ${escapeHtml(site.name)}</div><div class="s">${site.code} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${guards.filter(g=>g.status==='Active').length}</div><div class="lbl">Active guards on roster</div></div>
+        <div class="stat"><div class="num">${latest?`${latest.lightsFunctional}/${latest.lightsInstalled}`:'—'}</div><div class="lbl">Lights functional (latest)</div></div>
+        <div class="stat"><div class="num">${latest?`${latest.camerasFunctional}/${latest.camerasInstalled}`:'—'}</div><div class="lbl">Cameras functional (latest)</div></div>
+        <div class="stat ${openInc>0?'bad':''}"><div class="num">${openInc}</div><div class="lbl">Open incidents</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Guards (D/N)</th><th>Lights</th><th>Cameras</th><th>Fencing</th><th>Filled by</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No daily security status recorded for this site yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportSiteReport(){
+  const { site, history } = siteReportData();
+  exportCsv(`security-${site.code}.csv`, ['Date','Guards Day','Guards Night','Lights Functional','Lights Installed','Cameras Functional','Cameras Installed','Fencing Status','Filled By'],
+    history.map(d=>[d.date, d.guardsDay, d.guardsNight, d.lightsFunctional, d.lightsInstalled, d.camerasFunctional, d.camerasInstalled, d.fencingStatus, d.filledBy]));
+}
+
+function renderReportByGuard(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpGuard">${state.guards.map(g=>`<option value="${g.id}">${escapeHtml(g.name)} (${siteCode(g.siteId)})</option>`).join('') || '<option value="">No guards yet</option>'}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpGuardExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpGuardPrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpGuardResult"></div>`;
+  el('rpGuard').addEventListener('change', renderGuardReportResult);
+  el('rpGuardExportBtn').addEventListener('click', exportGuardReport);
+  el('rpGuardPrintBtn').addEventListener('click', () => window.print());
+  renderGuardReportResult();
+}
+function guardReportRecords(){
+  const guardId = el('rpGuard').value;
+  const guard = state.guards.find(g=>g.id===guardId);
+  const patrols = state.patrols.filter(p=>p.guardId===guardId).sort((a,b)=>b.date.localeCompare(a.date));
+  return { guard, patrols };
+}
+function renderGuardReportResult(){
+  const { guard, patrols } = guardReportRecords();
+  if(!guard){ el('rpGuardResult').innerHTML = `<div class="empty-state"><div class="glyph">◇</div>No guards to report on.</div>`; return; }
+  const totalPlanned = patrols.reduce((s,p)=>s+(p.planned||0),0), totalCompleted = patrols.reduce((s,p)=>s+(p.completed||0),0);
+  const rows = patrols.map(p => `
+    <tr>
+      <td data-label="Date">${formatDate(p.date)}</td>
+      <td data-label="Zone">${escapeHtml(p.zone||'—')}</td>
+      <td data-label="Rounds" class="num-cell">${p.completed}/${p.planned}</td>
+      <td data-label="Remarks">${escapeHtml(p.remarks||'—')}</td>
+    </tr>`).join('');
+  el('rpGuardResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Guard Patrol Report — ${escapeHtml(guard.name)}</div><div class="s">${escapeHtml(guard.designation)} · ${escapeHtml(guard.shift)} shift · ${siteCode(guard.siteId)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${patrols.length}</div><div class="lbl">Patrol duties logged</div></div>
+        <div class="stat"><div class="num">${totalCompleted}/${totalPlanned}</div><div class="lbl">Rounds completed / planned</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Zone</th><th>Rounds</th><th>Remarks</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4"><div class="empty-state"><div class="glyph">◇</div>No patrol duty logged for ${escapeHtml(guard.name)} yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportGuardReport(){
+  const { guard, patrols } = guardReportRecords();
+  if(!guard) return;
+  exportCsv(`patrol-${guard.name.replace(/\s+/g,'-')}.csv`, ['Date','Zone','Completed','Planned','Remarks'],
+    patrols.map(p=>[p.date, p.zone||'', p.completed, p.planned, p.remarks||'']));
+}
+
+function renderReportByDate(){
+  const today = todayStr();
+  const monthAgo = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <input type="date" id="rpFrom" value="${monthAgo}">
+      <input type="date" id="rpTo" value="${today}">
+      <select id="rpDateSite"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpDateExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpDatePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpDateResult"></div>`;
+  ['rpFrom','rpTo','rpDateSite'].forEach(id => el(id).addEventListener('change', renderDateReportResult));
+  el('rpDateExportBtn').addEventListener('click', exportDateReport);
+  el('rpDatePrintBtn').addEventListener('click', () => window.print());
+  renderDateReportResult();
+}
+function dateReportRows(){
+  const from = el('rpFrom').value, to = el('rpTo').value, siteFilter = el('rpDateSite').value;
+  return state.dailyStatus.filter(d => d.date>=from && d.date<=to && (siteFilter==='all' || d.siteId===siteFilter)).sort((a,b)=>b.date.localeCompare(a.date));
+}
+function renderDateReportResult(){
+  const rows = dateReportRows();
+  const incInRange = state.incidents.filter(i => { const d=i.dateTime.slice(0,10); return d>=el('rpFrom').value && d<=el('rpTo').value && (el('rpDateSite').value==='all' || i.siteId===el('rpDateSite').value); });
+  const tableRows = rows.map(d => `
+    <tr>
+      <td data-label="Date">${formatDate(d.date)}</td>
+      <td data-label="Site">${siteCode(d.siteId)}</td>
+      <td data-label="Guards (D/N)" class="num-cell">${d.guardsDay}/${d.guardsNight}</td>
+      <td data-label="Lights" class="num-cell">${d.lightsFunctional}/${d.lightsInstalled}</td>
+      <td data-label="Cameras" class="num-cell">${d.camerasFunctional}/${d.camerasInstalled}</td>
+      <td data-label="Fencing">${d.fencingStatus}</td>
+    </tr>`).join('');
+  el('rpDateResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Security Status Log</div><div class="s">${escapeHtml(el('rpFrom').value)} to ${escapeHtml(el('rpTo').value)} · ${el('rpDateSite').value==='all'?'All sites':siteName(el('rpDateSite').value)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${rows.length}</div><div class="lbl">Daily status entries</div></div>
+        <div class="stat ${incInRange.length>0?'bad':''}"><div class="num">${incInRange.length}</div><div class="lbl">Incidents in range</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Site</th><th>Guards (D/N)</th><th>Lights</th><th>Cameras</th><th>Fencing</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No entries in this date range.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportDateReport(){
+  const rows = dateReportRows();
+  exportCsv(`security-log-${el('rpFrom').value}-to-${el('rpTo').value}.csv`, ['Date','Site','Guards Day','Guards Night','Lights Functional','Lights Installed','Cameras Functional','Cameras Installed','Fencing Status'],
+    rows.map(d=>[d.date, siteCode(d.siteId), d.guardsDay, d.guardsNight, d.lightsFunctional, d.lightsInstalled, d.camerasFunctional, d.camerasInstalled, d.fencingStatus]));
+}
+
+/* ---------- Patrol ---------- */
+function renderPatrol(){
+  const rows = [...state.patrols].sort((a,b)=>b.date.localeCompare(a.date)).map(p => {
+    const g = state.guards.find(x=>x.id===p.guardId);
+    const shortfall = p.completed < p.planned;
+    return `<tr>
+      <td data-label="Date">${formatDate(p.date)}</td>
+      <td data-label="Site">${siteCode(p.siteId)}</td>
+      <td data-label="Guard">${g?escapeHtml(g.name):'—'}</td>
+      <td data-label="Zone">${escapeHtml(p.zone||'—')}</td>
+      <td data-label="Rounds" class="num-cell"><span class="${shortfall?'pill pill-warn':'pill pill-ok'}">${p.completed}/${p.planned}</span></td>
+      <td data-label="Remarks">${escapeHtml(p.remarks||'—')}</td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addPatrolBtn">+ Log patrol duty</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Guard</th><th>Zone</th><th>Rounds</th><th>Remarks</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No patrol duty logged yet.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addPatrolBtn').addEventListener('click', openPatrolForm);
+}
+function openPatrolForm(){
+  el('patrolForm').reset();
+  el('ptSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  el('ptDate').value = todayStr();
+  updatePatrolGuardOptions();
+  el('ptSite').addEventListener('change', updatePatrolGuardOptions);
+  openModal('patrolOverlay');
+}
+function updatePatrolGuardOptions(){
+  const siteGuards = state.guards.filter(g=>g.siteId===el('ptSite').value && g.status==='Active');
+  el('ptGuard').innerHTML = siteGuards.map(g=>`<option value="${g.id}">${g.name} (${g.designation}, ${g.shift})</option>`).join('') || '<option value="">No active guards at this site</option>';
+}
+async function submitPatrolForm(ev){
+  ev.preventDefault();
+  state.patrols.push({ id:uid('pt'), date:el('ptDate').value, siteId:el('ptSite').value, guardId:el('ptGuard').value,
+    zone:el('ptZone').value, slots:el('ptSlots').value, planned:parseInt(el('ptPlanned').value)||0, completed:parseInt(el('ptCompleted').value)||0, remarks:el('ptRemarks').value });
+  await persistAll();
+  closeModal('patrolOverlay');
+  renderPatrol();
+}
+
+/* ---------- Site Map & Cameras ---------- */
+function renderMap(){
+  const site = siteById(state.mapSite);
+  const c = cfg(state.mapSite);
+  const mapsUrl = (site && site.lat && site.lng) ? `https://www.google.com/maps?q=${site.lat},${site.lng}` : null;
+  const earthUrl = (site && site.lat && site.lng) ? `https://earth.google.com/web/@${site.lat},${site.lng},1000a,2000d,35y,0h,0t,0r` : null;
+
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <select id="mapSiteSel">${SITES.map(s=>`<option value="${s.id}" ${s.id===state.mapSite?'selected':''}>${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      ${mapsUrl ? `<a class="btn btn-ghost btn-sm" href="${mapsUrl}" target="_blank" rel="noopener">Open in Google Maps</a>` : ''}
+      ${earthUrl ? `<a class="btn btn-ghost btn-sm" href="${earthUrl}" target="_blank" rel="noopener">Open in Google Earth</a>` : ''}
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <b style="font-family:var(--font-display); font-size:15px;">Site Map</b>
+        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">Upload map image<input type="file" id="mapUpload" accept="image/*" style="display:none"></label>
+      </div>
+      <div class="map-frame">${c.mapDataUrl ? `<img src="${c.mapDataUrl}">` : `<div class="empty-state"><div class="glyph">▦</div>No site map uploaded yet.</div>`}</div>
+      <div style="margin-top:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <b style="font-size:12.5px; color:var(--text-dim);">POCKETS / ZONES</b>
+          <button class="btn btn-ghost btn-sm" id="addPocketBtn">+ Add pocket</button>
+        </div>
+        <div id="pocketList">${c.pockets.length ? c.pockets.map(p=>`<span class="pocket-tag">${escapeHtml(p.name)}<button data-pocket-rm="${p.id}" title="${escapeHtml(p.description||'')}">✕</button></span>`).join('') : '<span style="color:var(--text-dim); font-size:12.5px;">No pockets marked yet.</span>'}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <b style="font-family:var(--font-display); font-size:15px;">CCTV Camera Feeds</b>
+        <button class="btn btn-ghost btn-sm" id="addCameraBtn">+ Add camera link</button>
+      </div>
+      ${c.cameras.length ? c.cameras.map(cam => `
+        <div class="cam-row">
+          <span class="grow">${escapeHtml(cam.label)}</span>
+          ${cam.url ? `<a class="link-inline" href="${escapeHtml(cam.url)}" target="_blank" rel="noopener">Open feed →</a>` : `<span style="color:var(--text-dim); font-size:12px;">No URL set</span>`}
+          <button class="btn-icon" data-cam-rm="${cam.id}" style="width:28px; height:28px; font-size:12px;">✕</button>
+        </div>`).join('') : `<div class="empty-state"><div class="glyph">◎</div>No camera links added yet.</div>`}
+      <div class="desc-block" style="margin-top:12px;">Add a link here for each camera or area if your NVR/CCTV software provides a web viewer URL (many systems do). Otherwise, this is a good place to note where cameras are and click through to your NVR desktop app.</div>
+    </div>
+  `;
+
+  el('mapSiteSel').addEventListener('change', e => { state.mapSite = e.target.value; renderMap(); });
+  el('mapUpload').addEventListener('change', handleMapUpload);
+  el('addPocketBtn').addEventListener('click', () => { el('pocketForm').reset(); openModal('pocketOverlay'); });
+  document.querySelectorAll('[data-pocket-rm]').forEach(btn => btn.addEventListener('click', async () => {
+    const c2 = cfg(state.mapSite); c2.pockets = c2.pockets.filter(p=>p.id!==btn.dataset.pocketRm);
+    await persistAll(); renderMap();
+  }));
+  el('addCameraBtn').addEventListener('click', () => { el('cameraForm').reset(); openModal('cameraOverlay'); });
+  document.querySelectorAll('[data-cam-rm]').forEach(btn => btn.addEventListener('click', async () => {
+    const c2 = cfg(state.mapSite); c2.cameras = c2.cameras.filter(cm=>cm.id!==btn.dataset.camRm);
+    await persistAll(); renderMap();
+  }));
+}
+
+function handleMapUpload(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    const img = new Image();
+    img.onload = async () => {
+      const maxW = 1000;
+      const scale = Math.min(1, maxW/img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width*scale; canvas.height = img.height*scale;
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      cfg(state.mapSite).mapDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      await persistAll();
+      renderMap();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function submitPocketForm(ev){
+  ev.preventDefault();
+  cfg(state.mapSite).pockets.push({ id:uid('pk'), name:el('pkName').value, description:el('pkDesc').value });
+  await persistAll();
+  closeModal('pocketOverlay');
+  renderMap();
+}
+async function submitCameraForm(ev){
+  ev.preventDefault();
+  cfg(state.mapSite).cameras.push({ id:uid('cm'), label:el('cmLabel').value, url:el('cmUrl').value });
+  await persistAll();
+  closeModal('cameraOverlay');
+  renderMap();
+}
+
+/* ---------- Incidents (read-only summary, linked to Incident Reporting module) ---------- */
+function renderIncidents(){
+  const open = state.incidents.filter(i=>i.status==='Open' || i.status==='Under Investigation');
+  const rows = [...state.incidents].sort((a,b)=>new Date(b.dateTime)-new Date(a.dateTime)).slice(0,15).map(i => `
+    <tr>
+      <td data-label="Date">${new Date(i.dateTime).toLocaleDateString(undefined,{day:'2-digit',month:'short'})}</td>
+      <td data-label="Site">${siteCode(i.siteId)||i.siteId}</td>
+      <td data-label="Type">${escapeHtml(i.type)}</td>
+      <td data-label="Severity"><span class="pill ${i.severity==='Critical'||i.severity==='High'?'pill-bad':(i.severity==='Medium'?'pill-warn':'pill-ok')}">${i.severity}</span></td>
+      <td data-label="Status"><span class="pill">${i.status}</span></td>
+    </tr>`).join('');
+  el('content').innerHTML = `
+    <div class="grid-summary">
+      <div class="stat ${open.length>0?'bad':''}"><div class="num">${open.length}</div><div class="lbl">Open / under investigation</div></div>
+      <div class="stat"><div class="num">${state.incidents.length}</div><div class="lbl">Total incidents on record</div></div>
+    </div>
+    <div class="desc-block" style="margin-bottom:14px;">Incidents are reported in the dedicated <b>Incident Reporting</b> module (with photos and full detail). This is a read-only summary linked from there — once both modules are hosted and connected to the same OneDrive folder, new incidents appear here automatically.</div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Type</th><th>Severity</th><th>Status</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No incidents on record${state.connected?'':' in this preview'}.</div></td></tr>`}</tbody></table>
+    </div>
+    <div class="toolbar" style="margin-top:14px;"><a class="btn btn-accent" href="epc-incident-reporting.html">Open Incident Reporting module →</a></div>
+  `;
+}
+
+/* ===================== MISC ===================== */
+function openModal(id){ el(id).classList.add('show'); }
+function closeModal(id){ el(id).classList.remove('show'); }
+function updateConnPill(){
+  el('connDot').classList.toggle('on', state.connected);
+  el('connLabel').textContent = state.connected ? 'OneDrive connected' : 'Demo mode';
+  el('connectBtn').textContent = state.connected ? 'Reconnect' : 'Connect OneDrive';
+  el('demoBanner').style.display = state.connected ? 'none' : 'flex';
+}
+
+/* ===================== INIT ===================== */
+async function init(){
+  updateConnPill();
+  await loadAll();
+  if(!SITES.find(s=>s.id===state.mapSite) && SITES.length) state.mapSite = SITES[0].id;
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  if(requestedTab && document.querySelector(`.tab[data-tab="${requestedTab}"]`)) state.activeTab = requestedTab;
+  renderTab();
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.activeTab = t.dataset.tab; renderTab(); }));
+
+  el('dailyForm').addEventListener('submit', submitDailyForm);
+  el('guardForm').addEventListener('submit', submitGuardForm);
+  el('bulkGuardFileInput').addEventListener('change', (e) => handleBulkGuardFile(e.target.files[0]));
+  el('bulkGuardImportBtn').addEventListener('click', importBulkGuardRows);
+  el('patrolForm').addEventListener('submit', submitPatrolForm);
+  el('pocketForm').addEventListener('submit', submitPocketForm);
+  el('cameraForm').addEventListener('submit', submitCameraForm);
+
+  el('connectBtn').addEventListener('click', connectOneDrive);
+  el('settingsBtn').addEventListener('click', () => { el('cfgClientId').value=CONFIG.clientId; el('cfgTenantId').value=CONFIG.tenantId; el('cfgDriveId').value=CONFIG.driveId; openModal('settingsOverlay'); });
+  el('saveSettingsBtn').addEventListener('click', () => {
+    CONFIG.clientId = el('cfgClientId').value.trim(); CONFIG.tenantId = el('cfgTenantId').value.trim()||'common'; CONFIG.driveId = el('cfgDriveId').value.trim();
+    closeModal('settingsOverlay');
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('.overlay').classList.remove('show')));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if(e.target===ov) ov.classList.remove('show'); }));
+}
+init();
+</script>
+</body>
+</html>

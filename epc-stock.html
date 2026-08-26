@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SiteWatch — Stock Accounting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal/2.38.3/msal-browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#12161B; --panel:#1A2027; --panel-2:#212A33; --border:#2C3540;
+    --text:#E7EBEF; --text-dim:#8D98A6; --accent:#E8622C; --accent-soft:rgba(232,98,44,0.14);
+    --ok:#4E9E6E; --warn:#E0A83C; --bad:#D6415A; --info:#5B9BD5;
+    --font-display:'Oswald',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:var(--font-body); height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  #app{ display:flex; flex-direction:column; height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:14px; padding:0 18px; height:58px; flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:26px; height:26px; background:var(--accent); clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); flex:0 0 auto; }
+  .brand-text{ font-family:var(--font-display); font-weight:600; font-size:18px; letter-spacing:0.5px; }
+  .brand-text small{ display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); font-weight:400; letter-spacing:1px; }
+  .topbar-spacer{ flex:1; }
+  select, input, textarea{ font-family:var(--font-body); background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px; }
+  select:focus, input:focus, textarea:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .conn-pill{ display:flex; align-items:center; gap:7px; font-family:var(--font-mono); font-size:11px; padding:6px 10px; border-radius:20px; border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); }
+  .conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .conn-dot.on{ background:var(--ok); }
+  .btn{ font-family:var(--font-body); font-weight:600; font-size:13px; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; transition:filter .12s ease; white-space:nowrap; }
+  .btn:hover{ filter:brightness(1.12); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn-accent{ background:var(--accent); color:#160D08; }
+  .btn-ghost{ background:transparent; color:var(--text-dim); border:1px solid var(--border); }
+  .btn-sm{ padding:5px 10px; font-size:12px; }
+  .btn-icon{ background:transparent; color:var(--text-dim); border:1px solid var(--border); width:34px; height:34px; border-radius:6px; font-size:15px; }
+
+  .tabs{ display:flex; gap:2px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--border); flex:0 0 auto; overflow-x:auto; }
+  .tab{ padding:12px 16px; font-size:13px; font-weight:600; color:var(--text-dim); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tab:hover{ color:var(--text); }
+  .tab.active{ color:var(--accent); border-bottom-color:var(--accent); }
+
+  .content{ flex:1; overflow-y:auto; padding:20px; }
+  .toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .toolbar .grow{ flex:1; min-width:160px; }
+
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  .grid-summary{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .stat .num{ font-family:var(--font-display); font-size:26px; font-weight:600; color:var(--accent); }
+  .stat .lbl{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; padding:8px 10px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  tbody td{ padding:9px 10px; border-bottom:1px solid var(--border); }
+  tbody tr:hover{ background:var(--panel-2); }
+  tfoot td{ padding:10px; font-weight:700; border-top:2px solid var(--border); }
+  .num-cell{ font-family:var(--font-mono); text-align:right; }
+  .pill{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); }
+  .variance-zero{ color:var(--ok); }
+  .variance-neg{ color:var(--bad); font-weight:600; }
+  .variance-pos{ color:var(--warn); font-weight:600; }
+
+  .overlay{ position:fixed; inset:0; background:rgba(6,8,10,0.6); display:none; align-items:stretch; justify-content:flex-end; z-index:50; }
+  .overlay.show{ display:flex; }
+  .overlay.center-mode{ justify-content:center; align-items:center; }
+  .panel{ width:min(520px,96vw); background:var(--panel); border-left:1px solid var(--border); height:100%; overflow-y:auto; padding:22px 24px 40px; position:relative; }
+  .panel.center{ width:min(440px,92vw); border-left:none; border-radius:10px; border:1px solid var(--border); height:auto; max-height:88vh; }
+  .panel h2{ font-family:var(--font-display); font-size:20px; font-weight:600; margin-bottom:4px; }
+  .panel .sub{ color:var(--text-dim); font-size:12.5px; margin-bottom:20px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12px; color:var(--text-dim); margin-bottom:5px; font-weight:500; }
+  .field select, .field input, .field textarea{ width:100%; }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .panel-actions{ display:flex; gap:10px; margin-top:22px; }
+  .close-x{ position:absolute; top:16px; right:16px; }
+  .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:60px 20px; color:var(--text-dim); text-align:center; }
+  .empty-state .glyph{ font-size:32px; opacity:0.4; }
+  .banner{ background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent); font-size:12px; padding:8px 20px; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .banner b{ font-weight:600; }
+  .desc-block{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:12px; font-size:11.5px; line-height:1.6; }
+  .readonly-box{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-family:var(--font-mono); font-size:13px; }
+  code{ font-family:var(--font-mono); background:var(--panel-2); padding:1px 5px; border-radius:3px; font-size:11.5px; }
+  .print-header{ display:none; }
+
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:5px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #printArea, #printArea *{ visibility:visible; }
+    #printArea{ position:absolute; left:0; top:0; width:100%; padding:10px 0; }
+    .no-print{ display:none !important; }
+    body{ background:#fff; color:#111; overflow:visible; }
+    .stat, .card{ border:1px solid #999; background:#fff; break-inside:avoid; }
+    .stat .num{ color:#111; }
+    thead th{ background:#fff; color:#333; border-bottom:1px solid #999; }
+    tbody td{ border-bottom:1px solid #ddd; }
+    .print-header{ display:block; margin-bottom:16px; }
+    .print-header .t{ font-family:var(--font-display); font-size:20px; font-weight:600; color:#111; }
+    .print-header .s{ font-family:var(--font-mono); font-size:11px; color:#555; margin-top:4px; }
+  }
+
+  @media (max-width:760px){
+    .row2, .row3{ grid-template-columns:1fr; }
+    table, thead, tbody, th, td, tr{ display:block; }
+    thead{ display:none; }
+    tbody tr{ margin-bottom:10px; border:1px solid var(--border); border-radius:8px; }
+    tbody td{ display:flex; justify-content:space-between; border-bottom:1px solid var(--border); }
+    tbody td::before{ content:attr(data-label); font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">SITEWATCH<small>STOCK ACCOUNTING · EPC SITE OPS</small></div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="conn-pill" id="connPill"><span class="conn-dot" id="connDot"></span><span id="connLabel">Demo mode</span></div>
+    <button class="btn btn-ghost" id="connectBtn">Connect OneDrive</button>
+    <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+
+  <div class="banner" id="demoBanner">
+    <span>●</span> <b>Demo Mode</b> — data stored locally for this preview only. Host this file at a real URL and connect OneDrive (⚙) to sync with the other modules.
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="summary">Stock Summary</div>
+    <div class="tab" data-tab="grn">Goods Receipt (GRN)</div>
+    <div class="tab" data-tab="issue">Issue to Install</div>
+    <div class="tab" data-tab="muster">Physical Muster</div>
+    <div class="tab" data-tab="items">Item Master</div>
+    <div class="tab" data-tab="reports">Reports</div>
+  </div>
+
+  <div class="content" id="content"></div>
+</div>
+
+<!-- GRN Form -->
+<div class="overlay" id="grnOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Record Goods Receipt</h2>
+    <div class="sub">Material received against a delivery challan is taken on stock as a GRN.</div>
+    <form id="grnForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="gSite" required></select></div>
+        <div class="field"><label>Date *</label><input type="date" id="gDate" required></div>
+      </div>
+      <div class="field"><label>Item *</label><select id="gItem" required></select></div>
+      <div class="row2">
+        <div class="field"><label>Quantity received *</label><input type="number" step="0.01" min="0" id="gQty" required></div>
+        <div class="field"><label>Unit</label><div class="readonly-box" id="gUom">—</div></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Delivery challan no. *</label><input type="text" id="gChallan" required placeholder="e.g. DC-2026-0417"></div>
+        <div class="field"><label>Vendor / supplier</label><input type="text" id="gVendor"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Rate per unit (₹)</label><input type="number" step="0.01" min="0" id="gRate"></div>
+        <div class="field"><label>Total value (₹)</label><div class="readonly-box" id="gTotal">₹ 0</div></div>
+      </div>
+      <div class="field"><label>Received by (GRN raised by) *</label><input type="text" id="gReceivedBy" required></div>
+      <div class="field"><label>Remarks</label><textarea id="gRemarks" style="min-height:60px;"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save GRN</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Issue Form -->
+<div class="overlay" id="issueOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Issue Material for Installation</h2>
+    <div class="sub">Moves material from store stock to installed assets.</div>
+    <form id="issueForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="iSite" required></select></div>
+        <div class="field"><label>Date *</label><input type="date" id="iDate" required></div>
+      </div>
+      <div class="field"><label>Item *</label><select id="iItem" required></select></div>
+      <div class="row2">
+        <div class="field"><label>Quantity to issue *</label><input type="number" step="0.01" min="0" id="iQty" required></div>
+        <div class="field"><label>Currently in store</label><div class="readonly-box" id="iAvailable">—</div></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Work order reference</label><input type="text" id="iWorkOrder"></div>
+        <div class="field"><label>Location / pocket on site</label><input type="text" id="iLocation" placeholder="e.g. Block 3, Pocket 7"></div>
+      </div>
+      <div class="field"><label>Purpose / activity</label><input type="text" id="iPurpose" placeholder="e.g. MMS structure installation"></div>
+      <div class="field"><label>Issued to (team / contractor)</label><input type="text" id="iIssuedTo"></div>
+      <div class="field"><label>Remarks</label><textarea id="iRemarks" style="min-height:60px;"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save issue</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Muster Form -->
+<div class="overlay" id="musterOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Physical Muster</h2>
+    <div class="sub">Quarterly physical count against book stock. Applies an adjustment if they differ.</div>
+    <form id="musterForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="mSite" required></select></div>
+        <div class="field"><label>Muster date *</label><input type="date" id="mDate" required></div>
+      </div>
+      <div class="field"><label>Item *</label><select id="mItem" required></select></div>
+      <div class="row2">
+        <div class="field"><label>Book stock (system)</label><div class="readonly-box" id="mBookQty">—</div></div>
+        <div class="field"><label>Physical count *</label><input type="number" step="0.01" min="0" id="mPhysicalQty" required></div>
+      </div>
+      <div class="field"><label>Variance</label><div class="readonly-box" id="mVariance">—</div></div>
+      <div class="field"><label>Verified by *</label><input type="text" id="mVerifiedBy" required></div>
+      <div class="field"><label>Remarks</label><textarea id="mRemarks" style="min-height:60px;" placeholder="Reason for variance, if any"></textarea></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save muster &amp; apply adjustment</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Item Master Form -->
+<div class="overlay center-mode" id="itemOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="itemFormTitle">Add Item</h2>
+    <form id="itemForm">
+      <div class="field"><label>Item name *</label><input type="text" id="itName" required></div>
+      <div class="row2">
+        <div class="field"><label>Item code *</label><input type="text" id="itCode" required placeholder="e.g. PNL-002"></div>
+        <div class="field"><label>Category *</label><select id="itCategory" required></select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Unit of measure *</label><select id="itUom" required></select></div>
+        <div class="field"><label>Standard rate (₹) *</label><input type="number" step="0.01" min="0" id="itRate" required></div>
+      </div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save item</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Upload Items panel -->
+<div class="overlay" id="bulkItemUploadOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Bulk Upload Items</h2>
+    <div class="sub">Upload an Excel (.xlsx) or CSV file with columns: <code>Code, Name, Category, UOM, Rate</code>. Category must match one of the standard categories; UOM one of Nos, Meter, Sq.m, Kg, Ton, Bag, Set, Litre. Existing items are matched and updated by Code; new codes are added.</div>
+    <div class="field">
+      <label>Select file</label>
+      <input type="file" id="bulkItemFileInput" accept=".xlsx,.xls,.csv">
+    </div>
+    <div id="bulkItemPreview"></div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-accent" id="bulkItemImportBtn" style="display:none;">Import rows</button>
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay center-mode" id="settingsOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>OneDrive Connection</h2>
+    <div class="sub">Uses the same shared app folder as the other SiteWatch modules.</div>
+    <div class="field"><label>Azure AD App (client) ID</label><input type="text" id="cfgClientId"></div>
+    <div class="field"><label>Tenant ID (or "common")</label><input type="text" id="cfgTenantId"></div>
+    <div class="field"><label>Shared drive ID (optional)</label><input type="text" id="cfgDriveId"></div>
+    <div class="desc-block">This page must be hosted at a real URL for Microsoft sign-in to work, and that URL registered as a redirect URI on the Azure AD app.</div>
+    <div class="panel-actions">
+      <button class="btn btn-accent" id="saveSettingsBtn">Save settings</button>
+      <button class="btn btn-ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  clientId: "", tenantId: "common", driveId: "",
+  appFolder: "Apps/EPC-SiteManagement",
+  redirectUri: window.location.origin + window.location.pathname
+};
+
+let SITES = [
+  { id:"site-a", name:"Solar Park — Site A", code:"SPA", type:"Solar", location:"Anantapur, Andhra Pradesh", lat:17.6868, lng:83.2185, status:"Construction", handoverDate:"" },
+  { id:"site-b", name:"Solar Park — Site B", code:"SPB", type:"Solar", location:"Jodhpur, Rajasthan", lat:26.9124, lng:70.9083, status:"O&M", handoverDate:"" },
+  { id:"tt-north", name:"Telecom Towers — North Cluster", code:"TTN", type:"Telecom", location:"Delhi NCR", lat:28.7041, lng:77.1025, status:"Construction", handoverDate:"" },
+  { id:"tt-south", name:"Telecom Towers — South Cluster", code:"TTS", type:"Telecom", location:"Chennai, Tamil Nadu", lat:13.0827, lng:80.2707, status:"O&M", handoverDate:"" }
+];
+
+const ITEM_CATEGORIES = ["MMS Structure","Perimeter Fencing","Street Light","Solar Panel","CCTV Camera","Inverter","Bus Bar","Cable","Tower Steel / Structure","Foundation Bolts","Civil Material","DG Set","Battery","Other"];
+const UOMS = ["Nos","Meter","Sq.m","Kg","Ton","Bag","Set","Litre"];
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+const inr = (n) => '₹ ' + Math.round(n||0).toLocaleString('en-IN');
+
+/* ===================== STATE ===================== */
+let state = {
+  items: [], grns: [], issues: [], musters: [],
+  activeTab: 'summary', connected: false,
+  summarySite: 'all',
+  editingItemId: null,
+  graph: {}
+};
+
+/* ===================== STORAGE ADAPTER ===================== */
+const DemoAdapter = {
+  async load(key){ try{ const r = await window.storage.get(key,false); return r ? JSON.parse(r.value) : null; }catch(e){ return null; } },
+  async save(key, val){ try{ await window.storage.set(key, JSON.stringify(val), false); }catch(e){ console.warn('save failed',key,e); } }
+};
+const OneDriveAdapter = {
+  async ensureAppFolder(){
+    const base = state.graph.driveBase; const parts = CONFIG.appFolder.split('/'); let current='';
+    for(const part of parts){
+      current = current ? current+'/'+part : part;
+      try{ await graphFetch(`${base}/root:/${current}`); }
+      catch(e){
+        const parent = current.includes('/') ? current.split('/').slice(0,-1).join('/') : '';
+        const parentUrl = parent ? `${base}/root:/${parent}:/children` : `${base}/root/children`;
+        await graphFetch(parentUrl, 'POST', { name:part, folder:{}, "@microsoft.graph.conflictBehavior":"replace" });
+      }
+    }
+  },
+  async load(key){
+    try{ await this.ensureAppFolder(); return await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`); }
+    catch(e){ return null; }
+  },
+  async save(key, val){
+    await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`, 'PUT', val, true);
+  }
+};
+function adapter(){ return state.connected ? OneDriveAdapter : DemoAdapter; }
+
+async function graphFetch(url, method='GET', body=null, isRaw=false){
+  const token = await getAccessToken();
+  const headers = { Authorization:`Bearer ${token}` };
+  let payload;
+  if(body!==null){ headers['Content-Type']='application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(url,{ method, headers, body:payload });
+  if(!res.ok) throw new Error(`Graph error ${res.status}`);
+  if(method==='GET' && !isRaw) return null;
+  const text = await res.text();
+  try{ return JSON.parse(text); }catch(e){ return text; }
+}
+async function getAccessToken(){
+  const app = state.graph.msalApp, account = state.graph.account;
+  const request = { scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account };
+  try{ return (await app.acquireTokenSilent(request)).accessToken; }
+  catch(e){ return (await app.acquireTokenPopup(request)).accessToken; }
+}
+async function connectOneDrive(){
+  if(typeof msal === 'undefined'){ alert("Microsoft sign-in library did not load (expected inside the Claude preview). Host this file at a real URL to enable OneDrive sign-in."); return; }
+  if(!CONFIG.clientId){ openModal('settingsOverlay'); return; }
+  try{
+    const app = new msal.PublicClientApplication({ auth:{ clientId:CONFIG.clientId, authority:`https://login.microsoftonline.com/${CONFIG.tenantId||'common'}`, redirectUri:CONFIG.redirectUri }, cache:{ cacheLocation:"sessionStorage" } });
+    await app.initialize();
+    let account = null;
+    const existing = app.getAllAccounts();
+    if(existing.length){
+      try{ const silent = await app.acquireTokenSilent({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account: existing[0] }); account = silent.account; }
+      catch(silentErr){ /* fall through to popup */ }
+    }
+    if(!account){
+      const loginResp = await app.loginPopup({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"] });
+      account = loginResp.account;
+    }
+    state.graph.msalApp = app; state.graph.account = account;
+    state.graph.driveBase = CONFIG.driveId ? `https://graph.microsoft.com/v1.0/drives/${CONFIG.driveId}` : `https://graph.microsoft.com/v1.0/me/drive`;
+    state.connected = true; updateConnPill();
+    if(window.parent !== window) window.parent.postMessage({ type:'sitewatch-connected' }, '*');
+    await loadAll(); refreshSiteSelects(); renderTab();
+  }catch(e){ console.error(e); alert("OneDrive sign-in failed: "+e.message); }
+}
+
+window.addEventListener('message', (ev) => {
+  if(!ev.data || typeof ev.data !== 'object') return;
+  if(ev.data.type === 'sitewatch-config'){
+    if(ev.data.clientId) CONFIG.clientId = ev.data.clientId;
+    if(ev.data.tenantId) CONFIG.tenantId = ev.data.tenantId;
+    if(ev.data.driveId) CONFIG.driveId = ev.data.driveId;
+  }
+  if(ev.data.type === 'sitewatch-connect' && !state.connected){ connectOneDrive(); }
+});
+
+/* ===================== HELPERS ===================== */
+function el(id){ return document.getElementById(id); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function siteName(id){ const s=SITES.find(x=>x.id===id); return s?s.name:id; }
+function siteCode(id){ const s=SITES.find(x=>x.id===id); return s?s.code:''; }
+function siteById(id){ return SITES.find(s=>s.id===id); }
+function itemById(id){ return state.items.find(i=>i.id===id); }
+function uid(prefix){ return prefix+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function formatDate(iso){ if(!iso) return '—'; const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}); }
+
+// Book stock: total received + adjustments - total issued, for a given item at a given site (up to "asOfDate" if provided)
+function bookStock(siteId, itemId, asOfDate){
+  const cutoff = asOfDate || '9999-12-31';
+  const received = state.grns.filter(g=>g.siteId===siteId && g.itemId===itemId && g.date<=cutoff).reduce((s,g)=>s+g.qty,0);
+  const issued = state.issues.filter(i=>i.siteId===siteId && i.itemId===itemId && i.date<=cutoff).reduce((s,i)=>s+i.qty,0);
+  const adjusted = state.musters.filter(m=>m.siteId===siteId && m.itemId===itemId && m.date<=cutoff).reduce((s,m)=>s+(m.variance||0),0);
+  return received - issued + adjusted;
+}
+function installedQty(siteId, itemId){
+  return state.issues.filter(i=>i.siteId===siteId && i.itemId===itemId).reduce((s,i)=>s+i.qty,0);
+}
+
+/* ===================== SEED ===================== */
+function seedIfEmpty(){
+  if(state.items.length===0){
+    state.items = [
+      { id:uid('it'), code:'MMS-001', name:'MMS Structure — Standard Module Table', category:'MMS Structure', uom:'Nos', rate:8500 },
+      { id:uid('it'), code:'FEN-001', name:'Perimeter Fencing — Chain Link 2.4m', category:'Perimeter Fencing', uom:'Meter', rate:450 },
+      { id:uid('it'), code:'LGT-001', name:'Solar Street Light 40W', category:'Street Light', uom:'Nos', rate:6200 },
+      { id:uid('it'), code:'PNL-001', name:'Solar Panel 545Wp', category:'Solar Panel', uom:'Nos', rate:11800 },
+      { id:uid('it'), code:'CAM-001', name:'PTZ CCTV Camera', category:'CCTV Camera', uom:'Nos', rate:24500 },
+      { id:uid('it'), code:'INV-001', name:'String Inverter 100kW', category:'Inverter', uom:'Nos', rate:385000 },
+      { id:uid('it'), code:'BUS-001', name:'Bus Bar Assembly', category:'Bus Bar', uom:'Nos', rate:15600 },
+      { id:uid('it'), code:'CBL-001', name:'DC Cable 4 sq.mm', category:'Cable', uom:'Meter', rate:38 },
+      { id:uid('it'), code:'STL-001', name:'Tower Steel Structure', category:'Tower Steel / Structure', uom:'Ton', rate:92000 },
+      { id:uid('it'), code:'BLT-001', name:'Foundation Bolt Set', category:'Foundation Bolts', uom:'Set', rate:3200 },
+      { id:uid('it'), code:'CEM-001', name:'Cement (OPC 53 Grade, 50kg bag)', category:'Civil Material', uom:'Bag', rate:420 },
+      { id:uid('it'), code:'DG-001', name:'Diesel Generator 62.5kVA', category:'DG Set', uom:'Nos', rate:625000 }
+    ];
+  }
+  if(state.grns.length===0){
+    const panel = state.items.find(i=>i.code==='PNL-001'), fen = state.items.find(i=>i.code==='FEN-001'), lgt = state.items.find(i=>i.code==='LGT-001'), cam = state.items.find(i=>i.code==='CAM-001');
+    state.grns = [
+      { id:uid('grn'), date:todayStr(), siteId:'site-a', itemId:panel.id, qty:2400, uom:panel.uom, challanNo:'DC-2026-0417', vendor:'Waaree Energies Ltd', rate:panel.rate, totalValue:2400*panel.rate, receivedBy:'Amit Verma, PM', remarks:'First lot of panels for Block 1' },
+      { id:uid('grn'), date:todayStr(), siteId:'site-a', itemId:fen.id, qty:1200, uom:fen.uom, challanNo:'DC-2026-0418', vendor:'Bansal Wire Industries', rate:fen.rate, totalValue:1200*fen.rate, receivedBy:'Amit Verma, PM', remarks:'' },
+      { id:uid('grn'), date:todayStr(), siteId:'site-a', itemId:lgt.id, qty:60, uom:lgt.uom, challanNo:'DC-2026-0419', vendor:'Havells India Ltd', rate:lgt.rate, totalValue:60*lgt.rate, receivedBy:'Amit Verma, PM', remarks:'' },
+      { id:uid('grn'), date:todayStr(), siteId:'tt-north', itemId:cam.id, qty:12, uom:cam.uom, challanNo:'DC-2026-0301', vendor:'Hikvision India', rate:cam.rate, totalValue:12*cam.rate, receivedBy:'Deepak Singh, PM', remarks:'' }
+    ];
+  }
+  if(state.issues.length===0){
+    const panel = state.items.find(i=>i.code==='PNL-001'), fen = state.items.find(i=>i.code==='FEN-001');
+    state.issues = [
+      { id:uid('iss'), date:todayStr(), siteId:'site-a', itemId:panel.id, qty:800, uom:panel.uom, workOrderRef:'WO-2026-014', location:'Block 1, Pocket 2', purpose:'Panel mounting on MMS', issuedTo:'Installation Team A', remarks:'' },
+      { id:uid('iss'), date:todayStr(), siteId:'site-a', itemId:fen.id, qty:400, uom:fen.uom, workOrderRef:'WO-2026-009', location:'North perimeter', purpose:'Perimeter fencing', issuedTo:'Civil Team B', remarks:'' }
+    ];
+  }
+}
+
+async function loadAll(){
+  const a = adapter();
+  const savedSites = await a.load('sites');
+  if(savedSites && savedSites.length) SITES = savedSites;
+  state.items = (await a.load('items')) || [];
+  state.grns = (await a.load('grn')) || [];
+  state.issues = (await a.load('issues')) || [];
+  state.musters = (await a.load('musters')) || [];
+  seedIfEmpty();
+  await persistAll();
+}
+async function persistAll(){
+  const a = adapter();
+  await a.save('sites', SITES);
+  await a.save('items', state.items);
+  await a.save('grn', state.grns);
+  await a.save('issues', state.issues);
+  await a.save('musters', state.musters);
+}
+
+/* ===================== RENDER: TABS ===================== */
+function renderTab(){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===state.activeTab));
+  if(state.activeTab==='summary') renderSummary();
+  else if(state.activeTab==='grn') renderGrn();
+  else if(state.activeTab==='issue') renderIssue();
+  else if(state.activeTab==='muster') renderMuster();
+  else if(state.activeTab==='items') renderItems();
+  else if(state.activeTab==='reports') renderReports();
+}
+
+/* ---------- Summary ---------- */
+function renderSummary(){
+  const sitesToShow = state.summarySite==='all' ? SITES : SITES.filter(s=>s.id===state.summarySite);
+  let grandStoreValue=0, grandInstalledValue=0;
+  let bodyRows = '';
+  sitesToShow.forEach(site => {
+    let siteHasRows = false;
+    state.items.forEach(item => {
+      const store = bookStock(site.id, item.id);
+      const installed = installedQty(site.id, item.id);
+      if(store===0 && installed===0) return;
+      siteHasRows = true;
+      const storeVal = store*item.rate, instVal = installed*item.rate;
+      grandStoreValue += storeVal; grandInstalledValue += instVal;
+      bodyRows += `<tr>
+        <td data-label="Site">${site.code}</td>
+        <td data-label="Item">${escapeHtml(item.name)}<br><span style="color:var(--text-dim); font-family:var(--font-mono); font-size:10.5px;">${item.code} · ${item.category}</span></td>
+        <td data-label="In store" class="num-cell">${store.toLocaleString('en-IN')} ${item.uom}</td>
+        <td data-label="Store value" class="num-cell">${inr(storeVal)}</td>
+        <td data-label="Installed" class="num-cell">${installed.toLocaleString('en-IN')} ${item.uom}</td>
+        <td data-label="Installed value" class="num-cell">${inr(instVal)}</td>
+        <td data-label="Total value" class="num-cell"><b>${inr(storeVal+instVal)}</b></td>
+      </tr>`;
+    });
+    if(!siteHasRows && state.summarySite!=='all'){
+      bodyRows += `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No stock recorded yet for this site.</div></td></tr>`;
+    }
+  });
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <select id="summarySiteSel"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}" ${s.id===state.summarySite?'selected':''}>${s.name}</option>`).join('')}</select>
+    </div>
+    <div class="grid-summary">
+      <div class="stat"><div class="num">${inr(grandStoreValue)}</div><div class="lbl">In-store stock value</div></div>
+      <div class="stat"><div class="num">${inr(grandInstalledValue)}</div><div class="lbl">Installed asset value</div></div>
+      <div class="stat"><div class="num">${inr(grandStoreValue+grandInstalledValue)}</div><div class="lbl">Total asset value (₹)</div></div>
+    </div>
+    <div class="card" style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Site</th><th>Item</th><th>In store</th><th>Store value</th><th>Installed</th><th>Installed value</th><th>Total value</th></tr></thead>
+        <tbody>${bodyRows || `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No stock recorded yet.</div></td></tr>`}</tbody>
+      </table>
+    </div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">All figures in Indian Rupees (₹) and metric units. This feeds the Corporate Dashboard's asset-value figure.</div>
+  `;
+  el('summarySiteSel').addEventListener('change', e => { state.summarySite = e.target.value; renderSummary(); });
+}
+
+/* ---------- GRN ---------- */
+function populateItemSelect(sel){ sel.innerHTML = state.items.map(i=>`<option value="${i.id}">${i.name} (${i.code})</option>`).join(''); }
+function populateSiteSelect(sel){ sel.innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}${s.status==='Handed Over'?' (Handed Over)':''}</option>`).join(''); }
+
+function renderGrn(){
+  const rows = [...state.grns].sort((a,b)=>b.date.localeCompare(a.date)).map(g => {
+    const item = itemById(g.itemId);
+    return `<tr>
+      <td data-label="Date">${formatDate(g.date)}</td>
+      <td data-label="Site">${siteCode(g.siteId)}</td>
+      <td data-label="Item">${item?escapeHtml(item.name):'—'}</td>
+      <td data-label="Qty" class="num-cell">${g.qty.toLocaleString('en-IN')} ${g.uom}</td>
+      <td data-label="Challan">${escapeHtml(g.challanNo)}</td>
+      <td data-label="Vendor">${escapeHtml(g.vendor||'—')}</td>
+      <td data-label="Value" class="num-cell">${inr(g.totalValue)}</td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addGrnBtn">+ Record GRN</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Item</th><th>Qty</th><th>Challan no.</th><th>Vendor</th><th>Value</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No goods receipts recorded yet.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addGrnBtn').addEventListener('click', openGrnForm);
+}
+
+function openGrnForm(){
+  el('grnForm').reset();
+  populateSiteSelect(el('gSite'));
+  populateItemSelect(el('gItem'));
+  el('gDate').value = todayStr();
+  updateGrnItemDefaults();
+  openModal('grnOverlay');
+}
+function updateGrnItemDefaults(){
+  const item = itemById(el('gItem').value);
+  el('gUom').textContent = item ? item.uom : '—';
+  el('gRate').value = item ? item.rate : '';
+  updateGrnTotal();
+}
+function updateGrnTotal(){
+  const qty = parseFloat(el('gQty').value)||0, rate = parseFloat(el('gRate').value)||0;
+  el('gTotal').textContent = inr(qty*rate);
+}
+async function submitGrnForm(ev){
+  ev.preventDefault();
+  const item = itemById(el('gItem').value);
+  const qty = parseFloat(el('gQty').value)||0, rate = parseFloat(el('gRate').value)||0;
+  state.grns.push({ id:uid('grn'), date:el('gDate').value, siteId:el('gSite').value, itemId:item.id, qty, uom:item.uom,
+    challanNo:el('gChallan').value, vendor:el('gVendor').value, rate, totalValue:qty*rate, receivedBy:el('gReceivedBy').value, remarks:el('gRemarks').value });
+  await persistAll();
+  closeModal('grnOverlay');
+  renderGrn();
+}
+
+/* ---------- Issue ---------- */
+function renderIssue(){
+  const rows = [...state.issues].sort((a,b)=>b.date.localeCompare(a.date)).map(i => {
+    const item = itemById(i.itemId);
+    return `<tr>
+      <td data-label="Date">${formatDate(i.date)}</td>
+      <td data-label="Site">${siteCode(i.siteId)}</td>
+      <td data-label="Item">${item?escapeHtml(item.name):'—'}</td>
+      <td data-label="Qty" class="num-cell">${i.qty.toLocaleString('en-IN')} ${i.uom}</td>
+      <td data-label="Location">${escapeHtml(i.location||'—')}</td>
+      <td data-label="Purpose">${escapeHtml(i.purpose||'—')}</td>
+      <td data-label="Issued to">${escapeHtml(i.issuedTo||'—')}</td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addIssueBtn">+ Issue material</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Item</th><th>Qty</th><th>Location</th><th>Purpose</th><th>Issued to</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No installation issues recorded yet.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addIssueBtn').addEventListener('click', openIssueForm);
+}
+
+function openIssueForm(){
+  el('issueForm').reset();
+  populateSiteSelect(el('iSite'));
+  populateItemSelect(el('iItem'));
+  el('iDate').value = todayStr();
+  updateIssueAvailable();
+  openModal('issueOverlay');
+}
+function updateIssueAvailable(){
+  const item = itemById(el('iItem').value);
+  const site = el('iSite').value;
+  const avail = item ? bookStock(site, item.id) : 0;
+  el('iAvailable').textContent = item ? `${avail.toLocaleString('en-IN')} ${item.uom}` : '—';
+}
+async function submitIssueForm(ev){
+  ev.preventDefault();
+  const item = itemById(el('iItem').value);
+  const siteId = el('iSite').value;
+  const qty = parseFloat(el('iQty').value)||0;
+  const available = bookStock(siteId, item.id);
+  if(qty > available){
+    if(!confirm(`Only ${available.toLocaleString('en-IN')} ${item.uom} shown in store stock, but you're issuing ${qty.toLocaleString('en-IN')} ${item.uom}. Save anyway?`)) return;
+  }
+  state.issues.push({ id:uid('iss'), date:el('iDate').value, siteId, itemId:item.id, qty, uom:item.uom,
+    workOrderRef:el('iWorkOrder').value, location:el('iLocation').value, purpose:el('iPurpose').value, issuedTo:el('iIssuedTo').value, remarks:el('iRemarks').value });
+  await persistAll();
+  closeModal('issueOverlay');
+  renderIssue();
+}
+
+/* ---------- Muster ---------- */
+function renderMuster(){
+  const rows = [...state.musters].sort((a,b)=>b.date.localeCompare(a.date)).map(m => {
+    const item = itemById(m.itemId);
+    const vClass = m.variance===0 ? 'variance-zero' : (m.variance<0 ? 'variance-neg' : 'variance-pos');
+    return `<tr>
+      <td data-label="Date">${formatDate(m.date)}</td>
+      <td data-label="Site">${siteCode(m.siteId)}</td>
+      <td data-label="Item">${item?escapeHtml(item.name):'—'}</td>
+      <td data-label="Book" class="num-cell">${m.bookQty.toLocaleString('en-IN')}</td>
+      <td data-label="Physical" class="num-cell">${m.physicalQty.toLocaleString('en-IN')}</td>
+      <td data-label="Variance" class="num-cell ${vClass}">${m.variance>0?'+':''}${m.variance.toLocaleString('en-IN')}</td>
+      <td data-label="Verified by">${escapeHtml(m.verifiedBy)}</td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addMusterBtn">+ New physical muster</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Item</th><th>Book qty</th><th>Physical qty</th><th>Variance</th><th>Verified by</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No musters recorded yet. Run one every quarter.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addMusterBtn').addEventListener('click', openMusterForm);
+}
+
+function openMusterForm(){
+  el('musterForm').reset();
+  populateSiteSelect(el('mSite'));
+  populateItemSelect(el('mItem'));
+  el('mDate').value = todayStr();
+  updateMusterBook();
+  openModal('musterOverlay');
+}
+function updateMusterBook(){
+  const item = itemById(el('mItem').value);
+  const book = item ? bookStock(el('mSite').value, item.id) : 0;
+  el('mBookQty').textContent = item ? `${book.toLocaleString('en-IN')} ${item.uom}` : '—';
+  updateMusterVariance();
+}
+function updateMusterVariance(){
+  const item = itemById(el('mItem').value);
+  const book = item ? bookStock(el('mSite').value, item.id) : 0;
+  const physical = parseFloat(el('mPhysicalQty').value)||0;
+  const variance = physical - book;
+  el('mVariance').textContent = (variance>0?'+':'') + variance.toLocaleString('en-IN') + (item?' '+item.uom:'');
+  el('mVariance').style.color = variance===0 ? 'var(--ok)' : (variance<0 ? 'var(--bad)' : 'var(--warn)');
+}
+async function submitMusterForm(ev){
+  ev.preventDefault();
+  const item = itemById(el('mItem').value);
+  const siteId = el('mSite').value;
+  const book = bookStock(siteId, item.id);
+  const physical = parseFloat(el('mPhysicalQty').value)||0;
+  const variance = physical - book;
+  state.musters.push({ id:uid('mus'), date:el('mDate').value, siteId, itemId:item.id, bookQty:book, physicalQty:physical, variance, verifiedBy:el('mVerifiedBy').value, remarks:el('mRemarks').value });
+  await persistAll();
+  closeModal('musterOverlay');
+  renderMuster();
+}
+
+/* ---------- Item Master ---------- */
+function renderItems(){
+  const rows = state.items.map(i => `
+    <tr>
+      <td data-label="Code" style="font-family:var(--font-mono); font-size:11.5px;">${i.code}</td>
+      <td data-label="Name">${escapeHtml(i.name)}</td>
+      <td data-label="Category"><span class="pill">${i.category}</span></td>
+      <td data-label="UOM">${i.uom}</td>
+      <td data-label="Rate" class="num-cell">${inr(i.rate)}</td>
+      <td data-label="Edit"><button class="btn btn-ghost btn-sm" data-item-edit="${i.id}">Edit</button></td>
+    </tr>`).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-ghost" id="downloadItemTemplateBtn">Download Excel template</button><button class="btn btn-ghost" id="bulkItemUploadBtn">Bulk upload (Excel)</button><button class="btn btn-accent" id="addItemBtn">+ Add item</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Code</th><th>Name</th><th>Category</th><th>UOM</th><th>Rate (₹)</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No items in the master yet.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addItemBtn').addEventListener('click', () => openItemForm(null));
+  el('bulkItemUploadBtn').addEventListener('click', () => { el('bulkItemFileInput').value=''; el('bulkItemPreview').innerHTML=''; el('bulkItemImportBtn').style.display='none'; openModal('bulkItemUploadOverlay'); });
+  el('downloadItemTemplateBtn').addEventListener('click', downloadItemTemplate);
+  document.querySelectorAll('[data-item-edit]').forEach(btn => btn.addEventListener('click', () => openItemForm(btn.dataset.itemEdit)));
+}
+
+function openItemForm(itemId){
+  state.editingItemId = itemId;
+  el('itemForm').reset();
+  el('itCategory').innerHTML = ITEM_CATEGORIES.map(c=>`<option value="${c}">${c}</option>`).join('');
+  el('itUom').innerHTML = UOMS.map(u=>`<option value="${u}">${u}</option>`).join('');
+  el('itemFormTitle').textContent = itemId ? 'Edit Item' : 'Add Item';
+  if(itemId){
+    const it = itemById(itemId);
+    el('itName').value = it.name; el('itCode').value = it.code; el('itCategory').value = it.category; el('itUom').value = it.uom; el('itRate').value = it.rate;
+  }
+  openModal('itemOverlay');
+}
+async function submitItemForm(ev){
+  ev.preventDefault();
+  const item = { id: state.editingItemId || uid('it'), name:el('itName').value, code:el('itCode').value, category:el('itCategory').value, uom:el('itUom').value, rate:parseFloat(el('itRate').value)||0 };
+  const idx = state.items.findIndex(i=>i.id===item.id);
+  if(idx>=0) state.items[idx]=item; else state.items.push(item);
+  await persistAll();
+  closeModal('itemOverlay');
+  renderItems();
+}
+
+/* ---------- Bulk Upload Items (Excel/CSV) ---------- */
+let bulkItemParsedRows = [];
+function downloadItemTemplate(){
+  const headers = ['Code','Name','Category','UOM','Rate'];
+  const sample = [
+    ['PNL-002','Solar Panel 550Wp','Solar Panel','Nos', 12200],
+    ['CBL-002','AC Cable 16 sq.mm','Cable','Meter', 145]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Items');
+  XLSX.writeFile(wb, 'sitewatch-item-template.xlsx');
+}
+function handleBulkItemFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type:'binary' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+    bulkItemParsedRows = rows.map(r => {
+      const get = (...keys) => { for(const k of keys){ if(r[k]!==undefined && r[k]!=='') return String(r[k]).trim(); } return ''; };
+      const code = get('Code','code');
+      const name = get('Name','name');
+      let category = get('Category','category');
+      category = ITEM_CATEGORIES.find(c => c.toLowerCase()===category.toLowerCase()) || category;
+      let uom = get('UOM','Uom','uom','Unit');
+      uom = UOMS.find(u => u.toLowerCase()===uom.toLowerCase()) || uom;
+      const rate = parseFloat(get('Rate','rate')) || 0;
+      const errors = [];
+      if(!code) errors.push('missing code');
+      if(!name) errors.push('missing name');
+      if(!ITEM_CATEGORIES.includes(category)) errors.push('invalid category');
+      if(!UOMS.includes(uom)) errors.push('invalid UOM');
+      if(!rate) errors.push('missing/zero rate');
+      return { code, name, category, uom, rate, errors };
+    });
+    renderBulkItemPreview();
+  };
+  reader.readAsBinaryString(file);
+}
+function renderBulkItemPreview(){
+  const valid = bulkItemParsedRows.filter(r=>r.errors.length===0);
+  const invalid = bulkItemParsedRows.filter(r=>r.errors.length>0);
+  const rowsHtml = bulkItemParsedRows.slice(0,25).map(r => `
+    <tr style="${r.errors.length?'color:var(--bad);':''}">
+      <td data-label="Code">${escapeHtml(r.code)||'—'}</td>
+      <td data-label="Name">${escapeHtml(r.name)||'—'}</td>
+      <td data-label="Category">${escapeHtml(r.category)||'—'}</td>
+      <td data-label="UOM">${escapeHtml(r.uom)||'—'}</td>
+      <td data-label="Rate">${r.rate?inr(r.rate):'—'}</td>
+      <td data-label="Status">${r.errors.length ? escapeHtml(r.errors.join(', ')) : 'OK'}</td>
+    </tr>`).join('');
+  el('bulkItemPreview').innerHTML = `
+    <div style="margin:12px 0; font-size:12.5px;">
+      <b style="color:var(--ok);">${valid.length} valid</b>${invalid.length ? ` · <b style="color:var(--bad);">${invalid.length} with errors (will be skipped)</b>` : ''} · ${bulkItemParsedRows.length} rows read${bulkItemParsedRows.length>25?' (showing first 25)':''}
+    </div>
+    <div class="card" style="overflow-x:auto; max-height:280px; overflow-y:auto; padding:0;">
+      <table><thead><tr><th>Code</th><th>Name</th><th>Category</th><th>UOM</th><th>Rate</th><th>Status</th></tr></thead>
+      <tbody>${rowsHtml || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No rows found in file.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('bulkItemImportBtn').style.display = valid.length ? 'inline-block' : 'none';
+}
+async function importBulkItemRows(){
+  const valid = bulkItemParsedRows.filter(r=>r.errors.length===0);
+  valid.forEach(r => {
+    const existing = state.items.find(i=>i.code.toLowerCase()===r.code.toLowerCase());
+    const item = { id: existing?existing.id:uid('it'), code:r.code, name:r.name, category:r.category, uom:r.uom, rate:r.rate };
+    if(existing){ const idx = state.items.findIndex(i=>i.id===existing.id); state.items[idx]=item; }
+    else state.items.push(item);
+  });
+  await persistAll();
+  closeModal('bulkItemUploadOverlay');
+  renderItems();
+  alert(`Imported ${valid.length} item(s).`);
+}
+
+/* ---------- Reports ---------- */
+function exportCsv(filename, headers, rows){
+  const esc = (v) => { const s = String(v==null?'':v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  const csv = [headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function allTransactions(){
+  const txns = [];
+  state.grns.forEach(g => txns.push({ date:g.date, siteId:g.siteId, itemId:g.itemId, type:'GRN', qty:g.qty, value:g.totalValue, ref:g.challanNo, party:g.vendor, remarks:g.remarks }));
+  state.issues.forEach(i => txns.push({ date:i.date, siteId:i.siteId, itemId:i.itemId, type:'Issue', qty:-i.qty, value:-(itemById(i.itemId)?itemById(i.itemId).rate*i.qty:0), ref:i.workOrderRef, party:i.issuedTo, remarks:i.purpose }));
+  state.musters.forEach(m => txns.push({ date:m.date, siteId:m.siteId, itemId:m.itemId, type:'Muster Adj.', qty:m.variance, value:(itemById(m.itemId)?itemById(m.itemId).rate*m.variance:0), ref:'', party:m.verifiedBy, remarks:m.remarks }));
+  return txns.sort((a,b)=>b.date.localeCompare(a.date));
+}
+
+function renderReports(){
+  if(!state.reportMode) state.reportMode = 'site';
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-sm" id="reportModeSite">By Site</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeItem">By Item</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeDate">By Date Range</button>
+    </div>
+    <div id="reportBody"></div>`;
+  ['reportModeSite','reportModeItem','reportModeDate'].forEach(id => el(id).addEventListener('click', () => {
+    state.reportMode = id==='reportModeSite'?'site':id==='reportModeItem'?'item':'date';
+    renderReports();
+  }));
+  const activeId = state.reportMode==='site'?'reportModeSite':state.reportMode==='item'?'reportModeItem':'reportModeDate';
+  el(activeId).style.background = 'var(--accent-soft)'; el(activeId).style.color = 'var(--accent)';
+  if(state.reportMode==='site') renderReportBySite();
+  else if(state.reportMode==='item') renderReportByItem();
+  else renderReportByDate();
+}
+
+function renderReportBySite(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpSite">${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpSiteExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpSitePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpSiteResult"></div>`;
+  el('rpSite').addEventListener('change', renderSiteReportResult);
+  el('rpSiteExportBtn').addEventListener('click', exportSiteReport);
+  el('rpSitePrintBtn').addEventListener('click', () => window.print());
+  renderSiteReportResult();
+}
+function siteReportRows(){
+  const siteId = el('rpSite').value;
+  const site = siteById(siteId);
+  const rows = state.items.map(item => {
+    const store = bookStock(siteId, item.id);
+    const installed = installedQty(siteId, item.id);
+    if(store===0 && installed===0) return null;
+    return { item, store, installed, storeVal: store*item.rate, instVal: installed*item.rate };
+  }).filter(Boolean);
+  return { site, rows };
+}
+function renderSiteReportResult(){
+  const { site, rows } = siteReportRows();
+  const totalStoreVal = rows.reduce((s,r)=>s+r.storeVal,0), totalInstVal = rows.reduce((s,r)=>s+r.instVal,0);
+  const tableRows = rows.map(r => `
+    <tr>
+      <td data-label="Item">${escapeHtml(r.item.name)}<br><span style="color:var(--text-dim); font-family:var(--font-mono); font-size:10.5px;">${r.item.code} · ${r.item.category}</span></td>
+      <td data-label="In store" class="num-cell">${r.store.toLocaleString('en-IN')} ${r.item.uom}</td>
+      <td data-label="Store value" class="num-cell">${inr(r.storeVal)}</td>
+      <td data-label="Installed" class="num-cell">${r.installed.toLocaleString('en-IN')} ${r.item.uom}</td>
+      <td data-label="Installed value" class="num-cell">${inr(r.instVal)}</td>
+      <td data-label="Total value" class="num-cell"><b>${inr(r.storeVal+r.instVal)}</b></td>
+    </tr>`).join('');
+  el('rpSiteResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Site Stock Report — ${escapeHtml(site.name)}</div><div class="s">${site.code} · ${site.type} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${inr(totalStoreVal)}</div><div class="lbl">In-store stock value</div></div>
+        <div class="stat"><div class="num">${inr(totalInstVal)}</div><div class="lbl">Installed asset value</div></div>
+        <div class="stat"><div class="num">${inr(totalStoreVal+totalInstVal)}</div><div class="lbl">Total asset value</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Item</th><th>In store</th><th>Store value</th><th>Installed</th><th>Installed value</th><th>Total value</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No stock recorded for this site yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportSiteReport(){
+  const { site, rows } = siteReportRows();
+  exportCsv(`stock-${site.code}.csv`, ['Item','Code','Category','In Store','Store Value','Installed','Installed Value','Total Value'],
+    rows.map(r=>[r.item.name, r.item.code, r.item.category, r.store, r.storeVal, r.installed, r.instVal, r.storeVal+r.instVal]));
+}
+
+function renderReportByItem(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpItem">${state.items.map(i=>`<option value="${i.id}">${i.name} (${i.code})</option>`).join('') || '<option value="">No items yet</option>'}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpItemExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpItemPrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpItemResult"></div>`;
+  el('rpItem').addEventListener('change', renderItemReportResult);
+  el('rpItemExportBtn').addEventListener('click', exportItemReport);
+  el('rpItemPrintBtn').addEventListener('click', () => window.print());
+  renderItemReportResult();
+}
+function itemReportRows(){
+  const itemId = el('rpItem').value;
+  const item = itemById(itemId);
+  const rows = SITES.map(site => {
+    const store = bookStock(site.id, itemId);
+    const installed = installedQty(site.id, itemId);
+    if(store===0 && installed===0) return null;
+    return { site, store, installed, storeVal: item?store*item.rate:0, instVal: item?installed*item.rate:0 };
+  }).filter(Boolean);
+  return { item, rows };
+}
+function renderItemReportResult(){
+  const { item, rows } = itemReportRows();
+  if(!item){ el('rpItemResult').innerHTML = `<div class="empty-state"><div class="glyph">◇</div>No items to report on.</div>`; return; }
+  const totalStore = rows.reduce((s,r)=>s+r.store,0), totalInstalled = rows.reduce((s,r)=>s+r.installed,0);
+  const totalVal = rows.reduce((s,r)=>s+r.storeVal+r.instVal,0);
+  const tableRows = rows.map(r => `
+    <tr>
+      <td data-label="Site">${escapeHtml(r.site.name)}</td>
+      <td data-label="In store" class="num-cell">${r.store.toLocaleString('en-IN')} ${item.uom}</td>
+      <td data-label="Store value" class="num-cell">${inr(r.storeVal)}</td>
+      <td data-label="Installed" class="num-cell">${r.installed.toLocaleString('en-IN')} ${item.uom}</td>
+      <td data-label="Installed value" class="num-cell">${inr(r.instVal)}</td>
+    </tr>`).join('');
+  el('rpItemResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Item Stock Report — ${escapeHtml(item.name)}</div><div class="s">${item.code} · ${item.category} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${totalStore.toLocaleString('en-IN')}</div><div class="lbl">Total in store (all sites), ${item.uom}</div></div>
+        <div class="stat"><div class="num">${totalInstalled.toLocaleString('en-IN')}</div><div class="lbl">Total installed (all sites), ${item.uom}</div></div>
+        <div class="stat"><div class="num">${inr(totalVal)}</div><div class="lbl">Total value across all sites</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Site</th><th>In store</th><th>Store value</th><th>Installed</th><th>Installed value</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No stock recorded for this item yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportItemReport(){
+  const { item, rows } = itemReportRows();
+  if(!item) return;
+  exportCsv(`stock-item-${item.code}.csv`, ['Site','In Store','Store Value','Installed','Installed Value'],
+    rows.map(r=>[r.site.name, r.store, r.storeVal, r.installed, r.instVal]));
+}
+
+function renderReportByDate(){
+  const today = todayStr();
+  const monthAgo = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <input type="date" id="rpFrom" value="${monthAgo}">
+      <input type="date" id="rpTo" value="${today}">
+      <select id="rpDateSite"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpDateExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpDatePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpDateResult"></div>`;
+  ['rpFrom','rpTo','rpDateSite'].forEach(id => el(id).addEventListener('change', renderDateReportResult));
+  el('rpDateExportBtn').addEventListener('click', exportDateReport);
+  el('rpDatePrintBtn').addEventListener('click', () => window.print());
+  renderDateReportResult();
+}
+function dateReportRows(){
+  const from = el('rpFrom').value, to = el('rpTo').value, siteFilter = el('rpDateSite').value;
+  return allTransactions().filter(t => t.date>=from && t.date<=to && (siteFilter==='all' || t.siteId===siteFilter));
+}
+function renderDateReportResult(){
+  const rows = dateReportRows();
+  const grnVal = rows.filter(t=>t.type==='GRN').reduce((s,t)=>s+t.value,0);
+  const issueVal = rows.filter(t=>t.type==='Issue').reduce((s,t)=>s+Math.abs(t.value),0);
+  const musterCount = rows.filter(t=>t.type==='Muster Adj.').length;
+  const tableRows = rows.map(t => `
+    <tr>
+      <td data-label="Date">${formatDate(t.date)}</td>
+      <td data-label="Site">${siteCode(t.siteId)}</td>
+      <td data-label="Item">${itemById(t.itemId)?escapeHtml(itemById(t.itemId).name):'—'}</td>
+      <td data-label="Type"><span class="pill">${t.type}</span></td>
+      <td data-label="Qty" class="num-cell">${t.qty>0?'+':''}${t.qty.toLocaleString('en-IN')}</td>
+      <td data-label="Value" class="num-cell">${inr(t.value)}</td>
+      <td data-label="Reference">${escapeHtml(t.ref||'—')}</td>
+    </tr>`).join('');
+  el('rpDateResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Stock Movement Register</div><div class="s">${escapeHtml(el('rpFrom').value)} to ${escapeHtml(el('rpTo').value)} · ${el('rpDateSite').value==='all'?'All sites':siteName(el('rpDateSite').value)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${inr(grnVal)}</div><div class="lbl">Goods received (value)</div></div>
+        <div class="stat"><div class="num">${inr(issueVal)}</div><div class="lbl">Issued to install (value)</div></div>
+        <div class="stat"><div class="num">${musterCount}</div><div class="lbl">Muster adjustments</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Site</th><th>Item</th><th>Type</th><th>Qty</th><th>Value</th><th>Reference</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="7"><div class="empty-state"><div class="glyph">◇</div>No transactions in this date range.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportDateReport(){
+  const rows = dateReportRows();
+  exportCsv(`stock-movements-${el('rpFrom').value}-to-${el('rpTo').value}.csv`, ['Date','Site','Item','Type','Qty','Value','Reference','Party','Remarks'],
+    rows.map(t=>[t.date, siteCode(t.siteId), itemById(t.itemId)?itemById(t.itemId).name:'', t.type, t.qty, t.value, t.ref||'', t.party||'', t.remarks||'']));
+}
+
+/* ===================== MISC ===================== */
+function openModal(id){ el(id).classList.add('show'); }
+function closeModal(id){ el(id).classList.remove('show'); }
+function updateConnPill(){
+  el('connDot').classList.toggle('on', state.connected);
+  el('connLabel').textContent = state.connected ? 'OneDrive connected' : 'Demo mode';
+  el('connectBtn').textContent = state.connected ? 'Reconnect' : 'Connect OneDrive';
+  el('demoBanner').style.display = state.connected ? 'none' : 'flex';
+}
+function refreshSiteSelects(){ /* selects are (re)populated when each form opens */ }
+
+/* ===================== INIT ===================== */
+async function init(){
+  updateConnPill();
+  await loadAll();
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  if(requestedTab && document.querySelector(`.tab[data-tab="${requestedTab}"]`)) state.activeTab = requestedTab;
+  renderTab();
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.activeTab = t.dataset.tab; renderTab(); }));
+
+  el('grnForm').addEventListener('submit', submitGrnForm);
+  el('gItem').addEventListener('change', updateGrnItemDefaults);
+  el('gQty').addEventListener('input', updateGrnTotal);
+  el('gRate').addEventListener('input', updateGrnTotal);
+
+  el('issueForm').addEventListener('submit', submitIssueForm);
+  el('iItem').addEventListener('change', updateIssueAvailable);
+  el('iSite').addEventListener('change', updateIssueAvailable);
+
+  el('musterForm').addEventListener('submit', submitMusterForm);
+  el('mItem').addEventListener('change', updateMusterBook);
+  el('mSite').addEventListener('change', updateMusterBook);
+  el('mPhysicalQty').addEventListener('input', updateMusterVariance);
+
+  el('itemForm').addEventListener('submit', submitItemForm);
+  el('bulkItemFileInput').addEventListener('change', (e) => handleBulkItemFile(e.target.files[0]));
+  el('bulkItemImportBtn').addEventListener('click', importBulkItemRows);
+
+  el('connectBtn').addEventListener('click', connectOneDrive);
+  el('settingsBtn').addEventListener('click', () => { el('cfgClientId').value=CONFIG.clientId; el('cfgTenantId').value=CONFIG.tenantId; el('cfgDriveId').value=CONFIG.driveId; openModal('settingsOverlay'); });
+  el('saveSettingsBtn').addEventListener('click', () => {
+    CONFIG.clientId = el('cfgClientId').value.trim(); CONFIG.tenantId = el('cfgTenantId').value.trim()||'common'; CONFIG.driveId = el('cfgDriveId').value.trim();
+    closeModal('settingsOverlay');
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('.overlay').classList.remove('show')));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if(e.target===ov) ov.classList.remove('show'); }));
+}
+init();
+</script>
+</body>
+</html>

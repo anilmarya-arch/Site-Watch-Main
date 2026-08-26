@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>SiteWatch — Work Progress</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/msal/2.38.3/msal-browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#12161B; --panel:#1A2027; --panel-2:#212A33; --border:#2C3540;
+    --text:#E7EBEF; --text-dim:#8D98A6; --accent:#E8622C; --accent-soft:rgba(232,98,44,0.14);
+    --ok:#4E9E6E; --warn:#E0A83C; --bad:#D6415A; --info:#5B9BD5;
+    --font-display:'Oswald',sans-serif; --font-body:'Inter',sans-serif; --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{ background:var(--bg); color:var(--text); font-family:var(--font-body); height:100vh; overflow:hidden; -webkit-font-smoothing:antialiased; }
+  #app{ display:flex; flex-direction:column; height:100vh; }
+
+  .topbar{ display:flex; align-items:center; gap:14px; padding:0 18px; height:58px; flex:0 0 auto; background:var(--panel); border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:10px; }
+  .brand-mark{ width:26px; height:26px; background:var(--accent); clip-path:polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); flex:0 0 auto; }
+  .brand-text{ font-family:var(--font-display); font-weight:600; font-size:18px; letter-spacing:0.5px; }
+  .brand-text small{ display:block; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); font-weight:400; letter-spacing:1px; }
+  .topbar-spacer{ flex:1; }
+  select, input, textarea{ font-family:var(--font-body); background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px; }
+  select:focus, input:focus, textarea:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .conn-pill{ display:flex; align-items:center; gap:7px; font-family:var(--font-mono); font-size:11px; padding:6px 10px; border-radius:20px; border:1px solid var(--border); background:var(--panel-2); color:var(--text-dim); }
+  .conn-dot{ width:8px; height:8px; border-radius:50%; background:var(--warn); }
+  .conn-dot.on{ background:var(--ok); }
+  .btn{ font-family:var(--font-body); font-weight:600; font-size:13px; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; transition:filter .12s ease; white-space:nowrap; }
+  .btn:hover{ filter:brightness(1.12); }
+  .btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+  .btn-accent{ background:var(--accent); color:#160D08; }
+  .btn-ghost{ background:transparent; color:var(--text-dim); border:1px solid var(--border); }
+  .btn-sm{ padding:5px 10px; font-size:12px; }
+  .btn-icon{ background:transparent; color:var(--text-dim); border:1px solid var(--border); width:34px; height:34px; border-radius:6px; font-size:15px; }
+
+  .tabs{ display:flex; gap:2px; padding:0 18px; background:var(--panel); border-bottom:1px solid var(--border); flex:0 0 auto; overflow-x:auto; }
+  .tab{ padding:12px 16px; font-size:13px; font-weight:600; color:var(--text-dim); cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tab:hover{ color:var(--text); }
+  .tab.active{ color:var(--accent); border-bottom-color:var(--accent); }
+
+  .content{ flex:1; overflow-y:auto; padding:20px; }
+  .toolbar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .toolbar .grow{ flex:1; min-width:160px; }
+
+  .card{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px; }
+  .grid-summary{ display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat{ background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
+  .stat .num{ font-family:var(--font-display); font-size:26px; font-weight:600; color:var(--accent); }
+  .stat .lbl{ font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+
+  .site-progress-card{ margin-bottom:14px; }
+  .sp-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .sp-head .name{ font-family:var(--font-display); font-size:15.5px; font-weight:600; }
+  .sp-head .pct{ font-family:var(--font-mono); font-size:15px; color:var(--accent); font-weight:600; }
+  .bar-track{ width:100%; height:8px; background:var(--panel-2); border-radius:6px; overflow:hidden; margin-bottom:4px; }
+  .bar-fill{ height:100%; background:var(--accent); border-radius:6px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{ text-align:left; font-family:var(--font-mono); font-size:10.5px; letter-spacing:0.5px; color:var(--text-dim); text-transform:uppercase; padding:8px 10px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  tbody td{ padding:9px 10px; border-bottom:1px solid var(--border); }
+  tbody tr:hover{ background:var(--panel-2); }
+  .num-cell{ font-family:var(--font-mono); text-align:right; }
+  .pill{ font-family:var(--font-mono); font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid var(--border); }
+  .pill-ok{ color:var(--ok); border-color:var(--ok); }
+  .pill-warn{ color:var(--warn); border-color:var(--warn); }
+  .pill-bad{ color:var(--bad); border-color:var(--bad); }
+  .pill-info{ color:var(--info); border-color:var(--info); }
+  .mini-bar-track{ width:80px; height:6px; background:var(--panel-2); border-radius:4px; overflow:hidden; display:inline-block; vertical-align:middle; margin-right:8px; }
+  .mini-bar-fill{ height:100%; background:var(--accent); }
+
+  .overlay{ position:fixed; inset:0; background:rgba(6,8,10,0.6); display:none; align-items:stretch; justify-content:flex-end; z-index:50; }
+  .overlay.show{ display:flex; }
+  .overlay.center-mode{ justify-content:center; align-items:center; }
+  .panel{ width:min(520px,96vw); background:var(--panel); border-left:1px solid var(--border); height:100%; overflow-y:auto; padding:22px 24px 40px; position:relative; }
+  .panel.center{ width:min(460px,92vw); border-left:none; border-radius:10px; border:1px solid var(--border); height:auto; max-height:88vh; }
+  .panel h2{ font-family:var(--font-display); font-size:20px; font-weight:600; margin-bottom:4px; }
+  .panel .sub{ color:var(--text-dim); font-size:12.5px; margin-bottom:20px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12px; color:var(--text-dim); margin-bottom:5px; font-weight:500; }
+  .field select, .field input, .field textarea{ width:100%; }
+  .row2{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .panel-actions{ display:flex; gap:10px; margin-top:22px; }
+  .close-x{ position:absolute; top:16px; right:16px; }
+  .empty-state{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:60px 20px; color:var(--text-dim); text-align:center; }
+  .empty-state .glyph{ font-size:32px; opacity:0.4; }
+  .banner{ background:var(--accent-soft); border:1px solid var(--accent); color:var(--accent); font-size:12px; padding:8px 20px; display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .banner b{ font-weight:600; }
+  .desc-block{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:12px; font-size:11.5px; line-height:1.6; }
+  .readonly-box{ background:var(--panel-2); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-family:var(--font-mono); font-size:13px; }
+  .checkrow{ display:flex; flex-wrap:wrap; gap:14px; margin-top:4px; }
+  .checkrow label{ display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text); font-weight:400; }
+  code{ font-family:var(--font-mono); background:var(--panel-2); padding:1px 5px; border-radius:3px; font-size:11.5px; }
+  .print-header{ display:none; }
+
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:var(--border); border-radius:5px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+
+  @media print{
+    body *{ visibility:hidden; }
+    #printArea, #printArea *{ visibility:visible; }
+    #printArea{ position:absolute; left:0; top:0; width:100%; padding:10px 0; }
+    .no-print{ display:none !important; }
+    body{ background:#fff; color:#111; overflow:visible; }
+    .stat, .card{ border:1px solid #999; background:#fff; break-inside:avoid; }
+    .stat .num{ color:#111; }
+    thead th{ background:#fff; color:#333; border-bottom:1px solid #999; }
+    tbody td{ border-bottom:1px solid #ddd; }
+    .print-header{ display:block; margin-bottom:16px; }
+    .print-header .t{ font-family:var(--font-display); font-size:20px; font-weight:600; color:#111; }
+    .print-header .s{ font-family:var(--font-mono); font-size:11px; color:#555; margin-top:4px; }
+    .bar-track{ border:1px solid #ccc; }
+    .bar-fill{ background:#E8622C; }
+  }
+
+  @media (max-width:760px){
+    .row2, .row3{ grid-template-columns:1fr; }
+    table, thead, tbody, th, td, tr{ display:block; }
+    thead{ display:none; }
+    tbody tr{ margin-bottom:10px; border:1px solid var(--border); border-radius:8px; }
+    tbody td{ display:flex; justify-content:space-between; border-bottom:1px solid var(--border); }
+    tbody td::before{ content:attr(data-label); font-family:var(--font-mono); font-size:10.5px; color:var(--text-dim); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">SITEWATCH<small>WORK PROGRESS · EPC SITE OPS</small></div>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="conn-pill" id="connPill"><span class="conn-dot" id="connDot"></span><span id="connLabel">Demo mode</span></div>
+    <button class="btn btn-ghost" id="connectBtn">Connect OneDrive</button>
+    <button class="btn-icon" id="settingsBtn" title="Settings">⚙</button>
+  </div>
+
+  <div class="banner" id="demoBanner">
+    <span>●</span> <b>Demo Mode</b> — data stored locally for this preview only. Host this file at a real URL and connect OneDrive (⚙) to sync with the other modules.
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="summary">Progress Summary</div>
+    <div class="tab" data-tab="update">Daily Progress Update</div>
+    <div class="tab" data-tab="plan">Work Plan (Site Targets)</div>
+    <div class="tab" data-tab="activities">Activity Master</div>
+    <div class="tab" data-tab="reports">Reports</div>
+  </div>
+
+  <div class="content" id="content"></div>
+</div>
+
+<!-- Progress Update Form -->
+<div class="overlay" id="updateOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Update Progress</h2>
+    <div class="sub">Enter the cumulative % complete for this activity as of today (not just today's increment).</div>
+    <form id="updateForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="uSite" required></select></div>
+        <div class="field"><label>Date *</label><input type="date" id="uDate" required></div>
+      </div>
+      <div class="field"><label>Activity *</label><select id="uActivity" required></select></div>
+      <div class="row2">
+        <div class="field"><label>Previously recorded</label><div class="readonly-box" id="uPrevious">—</div></div>
+        <div class="field"><label>% complete now *</label><input type="number" min="0" max="100" step="1" id="uPercent" required></div>
+      </div>
+      <div class="field"><label>Remarks</label><textarea id="uRemarks" style="min-height:60px;" placeholder="Progress notes, delays, blockers"></textarea></div>
+      <div class="field"><label>Filled by *</label><input type="text" id="uFilledBy" required></div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save update</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Work Plan Form -->
+<div class="overlay" id="planOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="planFormTitle">Add Activity to Site Plan</h2>
+    <div class="sub">Sets which activities apply to this site (from the Work Order) and their weight in the overall % complete.</div>
+    <form id="planForm">
+      <div class="row2">
+        <div class="field"><label>Site *</label><select id="wSite" required></select></div>
+        <div class="field"><label>Activity *</label><select id="wActivity" required></select></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Weight (relative importance)</label><input type="number" min="1" max="100" id="wWeight" value="10"></div>
+        <div class="field"><label>Target note</label><input type="text" id="wTargetNote" placeholder="e.g. 2,400 panels across 4 blocks"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Planned start</label><input type="date" id="wStart"></div>
+        <div class="field"><label>Planned finish</label><input type="date" id="wEnd"></div>
+      </div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save to work plan</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Activity Master Form -->
+<div class="overlay center-mode" id="activityOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2 id="activityFormTitle">Add Activity</h2>
+    <form id="activityForm">
+      <div class="field"><label>Activity name *</label><input type="text" id="aName" required placeholder="e.g. Solar Panel Mounting"></div>
+      <div class="field"><label>Category</label>
+        <select id="aCategory"><option>Civil</option><option>Mechanical</option><option>Electrical</option><option>Logistics</option><option>Security Infra</option><option>QA</option></select>
+      </div>
+      <div class="field"><label>Applicable site types</label>
+        <div class="checkrow">
+          <label><input type="checkbox" id="aSolar"> Solar</label>
+          <label><input type="checkbox" id="aTelecom"> Telecom</label>
+          <label><input type="checkbox" id="aKavach"> Railway Kavach</label>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button type="submit" class="btn btn-accent">Save activity</button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bulk Upload Activities panel -->
+<div class="overlay" id="bulkActivityUploadOverlay">
+  <div class="panel">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>Bulk Upload Activities</h2>
+    <div class="sub">Upload an Excel (.xlsx) or CSV file with columns: <code>Name, Category, Solar, Telecom, Railway Kavach</code>. Category one of Civil / Mechanical / Electrical / Logistics / Security Infra / QA. Site-type columns accept Yes/No. Existing activities are matched and updated by Name; new ones are added.</div>
+    <div class="field">
+      <label>Select file</label>
+      <input type="file" id="bulkActivityFileInput" accept=".xlsx,.xls,.csv">
+    </div>
+    <div id="bulkActivityPreview"></div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-accent" id="bulkActivityImportBtn" style="display:none;">Import rows</button>
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="overlay center-mode" id="settingsOverlay">
+  <div class="panel center">
+    <button class="btn-icon close-x" data-close>✕</button>
+    <h2>OneDrive Connection</h2>
+    <div class="sub">Uses the same shared app folder as the other SiteWatch modules.</div>
+    <div class="field"><label>Azure AD App (client) ID</label><input type="text" id="cfgClientId"></div>
+    <div class="field"><label>Tenant ID (or "common")</label><input type="text" id="cfgTenantId"></div>
+    <div class="field"><label>Shared drive ID (optional)</label><input type="text" id="cfgDriveId"></div>
+    <div class="desc-block">This page must be hosted at a real URL for Microsoft sign-in to work, and that URL registered as a redirect URI on the Azure AD app.</div>
+    <div class="panel-actions">
+      <button class="btn btn-accent" id="saveSettingsBtn">Save settings</button>
+      <button class="btn btn-ghost" data-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== CONFIG ===================== */
+const CONFIG = {
+  clientId: "", tenantId: "common", driveId: "",
+  appFolder: "Apps/EPC-SiteManagement",
+  redirectUri: window.location.origin + window.location.pathname
+};
+
+let SITES = [
+  { id:"site-a", name:"Solar Park — Site A", code:"SPA", type:"Solar", location:"Anantapur, Andhra Pradesh", lat:17.6868, lng:83.2185, status:"Construction", handoverDate:"" },
+  { id:"site-b", name:"Solar Park — Site B", code:"SPB", type:"Solar", location:"Jodhpur, Rajasthan", lat:26.9124, lng:70.9083, status:"O&M", handoverDate:"" },
+  { id:"tt-north", name:"Telecom Towers — North Cluster", code:"TTN", type:"Telecom", location:"Delhi NCR", lat:28.7041, lng:77.1025, status:"Construction", handoverDate:"" },
+  { id:"tt-south", name:"Telecom Towers — South Cluster", code:"TTS", type:"Telecom", location:"Chennai, Tamil Nadu", lat:13.0827, lng:80.2707, status:"O&M", handoverDate:"" }
+];
+
+const todayStr = () => new Date().toISOString().slice(0,10);
+
+/* ===================== STATE ===================== */
+let state = {
+  activities: [], sitePlans: [], progress: [],
+  activeTab: 'summary', connected: false,
+  summarySite: 'all',
+  editingActivityId: null, editingPlanId: null,
+  graph: {}
+};
+
+/* ===================== STORAGE ADAPTER ===================== */
+const DemoAdapter = {
+  async load(key){ try{ const r = await window.storage.get(key,false); return r ? JSON.parse(r.value) : null; }catch(e){ return null; } },
+  async save(key, val){ try{ await window.storage.set(key, JSON.stringify(val), false); }catch(e){ console.warn('save failed',key,e); } }
+};
+const OneDriveAdapter = {
+  async ensureAppFolder(){
+    const base = state.graph.driveBase; const parts = CONFIG.appFolder.split('/'); let current='';
+    for(const part of parts){
+      current = current ? current+'/'+part : part;
+      try{ await graphFetch(`${base}/root:/${current}`); }
+      catch(e){
+        const parent = current.includes('/') ? current.split('/').slice(0,-1).join('/') : '';
+        const parentUrl = parent ? `${base}/root:/${parent}:/children` : `${base}/root/children`;
+        await graphFetch(parentUrl, 'POST', { name:part, folder:{}, "@microsoft.graph.conflictBehavior":"replace" });
+      }
+    }
+  },
+  async load(key){
+    try{ await this.ensureAppFolder(); return await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`); }
+    catch(e){ return null; }
+  },
+  async save(key, val){
+    await graphFetch(`${state.graph.driveBase}/root:/${CONFIG.appFolder}/${key}.json:/content`, 'PUT', val, true);
+  }
+};
+function adapter(){ return state.connected ? OneDriveAdapter : DemoAdapter; }
+
+async function graphFetch(url, method='GET', body=null, isRaw=false){
+  const token = await getAccessToken();
+  const headers = { Authorization:`Bearer ${token}` };
+  let payload;
+  if(body!==null){ headers['Content-Type']='application/json'; payload = JSON.stringify(body); }
+  const res = await fetch(url,{ method, headers, body:payload });
+  if(!res.ok) throw new Error(`Graph error ${res.status}`);
+  if(method==='GET' && !isRaw) return null;
+  const text = await res.text();
+  try{ return JSON.parse(text); }catch(e){ return text; }
+}
+async function getAccessToken(){
+  const app = state.graph.msalApp, account = state.graph.account;
+  const request = { scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account };
+  try{ return (await app.acquireTokenSilent(request)).accessToken; }
+  catch(e){ return (await app.acquireTokenPopup(request)).accessToken; }
+}
+async function connectOneDrive(){
+  if(typeof msal === 'undefined'){ alert("Microsoft sign-in library did not load (expected inside the Claude preview). Host this file at a real URL to enable OneDrive sign-in."); return; }
+  if(!CONFIG.clientId){ openModal('settingsOverlay'); return; }
+  try{
+    const app = new msal.PublicClientApplication({ auth:{ clientId:CONFIG.clientId, authority:`https://login.microsoftonline.com/${CONFIG.tenantId||'common'}`, redirectUri:CONFIG.redirectUri }, cache:{ cacheLocation:"sessionStorage" } });
+    await app.initialize();
+    let account = null;
+    const existing = app.getAllAccounts();
+    if(existing.length){
+      try{ const silent = await app.acquireTokenSilent({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"], account: existing[0] }); account = silent.account; }
+      catch(silentErr){ /* fall through to popup */ }
+    }
+    if(!account){
+      const loginResp = await app.loginPopup({ scopes:["Files.ReadWrite","Sites.ReadWrite.All"] });
+      account = loginResp.account;
+    }
+    state.graph.msalApp = app; state.graph.account = account;
+    state.graph.driveBase = CONFIG.driveId ? `https://graph.microsoft.com/v1.0/drives/${CONFIG.driveId}` : `https://graph.microsoft.com/v1.0/me/drive`;
+    state.connected = true; updateConnPill();
+    if(window.parent !== window) window.parent.postMessage({ type:'sitewatch-connected' }, '*');
+    await loadAll(); renderTab();
+  }catch(e){ console.error(e); alert("OneDrive sign-in failed: "+e.message); }
+}
+
+window.addEventListener('message', (ev) => {
+  if(!ev.data || typeof ev.data !== 'object') return;
+  if(ev.data.type === 'sitewatch-config'){
+    if(ev.data.clientId) CONFIG.clientId = ev.data.clientId;
+    if(ev.data.tenantId) CONFIG.tenantId = ev.data.tenantId;
+    if(ev.data.driveId) CONFIG.driveId = ev.data.driveId;
+  }
+  if(ev.data.type === 'sitewatch-connect' && !state.connected){ connectOneDrive(); }
+});
+
+/* ===================== HELPERS ===================== */
+function el(id){ return document.getElementById(id); }
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+function siteName(id){ const s=SITES.find(x=>x.id===id); return s?s.name:id; }
+function siteCode(id){ const s=SITES.find(x=>x.id===id); return s?s.code:''; }
+function siteById(id){ return SITES.find(s=>s.id===id); }
+function activityById(id){ return state.activities.find(a=>a.id===id); }
+function uid(prefix){ return prefix+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function formatDate(iso){ if(!iso) return '—'; const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'}); }
+
+// Latest recorded % complete for a site+activity (as of today or earlier)
+function currentPercent(siteId, activityId){
+  const entries = state.progress.filter(p=>p.siteId===siteId && p.activityId===activityId).sort((a,b)=>a.date.localeCompare(b.date));
+  return entries.length ? entries[entries.length-1].percent : 0;
+}
+function plansForSite(siteId){ return state.sitePlans.filter(p=>p.siteId===siteId); }
+function siteOverallPercent(siteId){
+  const plans = plansForSite(siteId);
+  if(plans.length===0) return 0;
+  const totalWeight = plans.reduce((s,p)=>s+(p.weight||1),0);
+  const weighted = plans.reduce((s,p)=>s + currentPercent(siteId,p.activityId)*(p.weight||1), 0);
+  return totalWeight ? Math.round(weighted/totalWeight) : 0;
+}
+function activityStatus(siteId, plan){
+  const pct = currentPercent(siteId, plan.activityId);
+  if(pct>=100) return 'Completed';
+  if(pct<=0) return 'Not Started';
+  if(plan.plannedEnd && todayStr() > plan.plannedEnd) return 'Delayed';
+  return 'In Progress';
+}
+
+/* ===================== SEED ===================== */
+function seedIfEmpty(){
+  if(state.activities.length===0){
+    const mk = (name, category, types) => ({ id:uid('act'), name, category, siteTypes:types });
+    state.activities = [
+      mk('Site Survey & Marking','Civil',['Solar','Telecom','Railway Kavach']),
+      mk('Material Receipt & Segregation','Logistics',['Solar','Telecom','Railway Kavach']),
+      mk('Piling / Foundation Excavation','Civil',['Solar','Telecom','Railway Kavach']),
+      mk('Foundation Bolts & Cast-in-Pieces','Civil',['Telecom','Railway Kavach']),
+      mk('MMS Structure Erection','Mechanical',['Solar']),
+      mk('Tower Erection (Part by Part)','Mechanical',['Telecom','Railway Kavach']),
+      mk('Solar Panel Mounting','Mechanical',['Solar']),
+      mk('Panel Connectorisation / Wiring','Electrical',['Solar']),
+      mk('Antenna & Equipment Installation','Electrical',['Telecom','Railway Kavach']),
+      mk('Cable Laying (DC / AC / Feeder / Fiber)','Electrical',['Solar','Telecom','Railway Kavach']),
+      mk('Earthing Work','Electrical',['Solar','Telecom','Railway Kavach']),
+      mk('Inverter Installation','Electrical',['Solar']),
+      mk('Inverter Room / MCR / Shelter Construction','Civil',['Solar','Telecom','Railway Kavach']),
+      mk('Perimeter Fencing','Security Infra',['Solar','Telecom','Railway Kavach']),
+      mk('Street Light Installation','Security Infra',['Solar','Telecom','Railway Kavach']),
+      mk('CCTV Installation','Security Infra',['Solar','Telecom','Railway Kavach']),
+      mk('DG Set Installation','Electrical',['Solar','Telecom','Railway Kavach']),
+      mk('Testing & Commissioning','QA',['Solar','Telecom','Railway Kavach'])
+    ];
+  }
+  if(state.sitePlans.length===0){
+    const byName = n => state.activities.find(a=>a.name===n);
+    const plan = (siteId, name, weight, end, note) => state.sitePlans.push({ id:uid('sp'), siteId, activityId:byName(name).id, weight, plannedStart:'', plannedEnd:end, targetNote:note||'' });
+    plan('site-a','Site Survey & Marking',5,'2026-02-15','');
+    plan('site-a','Material Receipt & Segregation',10,'2026-08-30','');
+    plan('site-a','Piling / Foundation Excavation',10,'2026-04-30','');
+    plan('site-a','MMS Structure Erection',15,'2026-06-30','2,400 panel positions across 4 blocks');
+    plan('site-a','Solar Panel Mounting',15,'2026-08-15','2,400 panels');
+    plan('site-a','Panel Connectorisation / Wiring',10,'2026-08-31','');
+    plan('site-a','Cable Laying (DC / AC / Feeder / Fiber)',10,'2026-09-15','');
+    plan('site-a','Earthing Work',5,'2026-09-15','');
+    plan('site-a','Inverter Installation',5,'2026-09-20','');
+    plan('site-a','Inverter Room / MCR / Shelter Construction',5,'2026-08-31','');
+    plan('site-a','Perimeter Fencing',5,'2026-05-31','');
+    plan('site-a','Street Light Installation',3,'2026-09-30','');
+    plan('site-a','CCTV Installation',2,'2026-09-30','');
+    plan('site-a','Testing & Commissioning',5,'2026-10-15','');
+
+    plan('tt-north','Site Survey & Marking',5,'2026-01-31','');
+    plan('tt-north','Material Receipt & Segregation',10,'2026-08-30','');
+    plan('tt-north','Foundation Bolts & Cast-in-Pieces',15,'2026-04-30','');
+    plan('tt-north','Tower Erection (Part by Part)',20,'2026-07-31','12 towers, 3-sector config');
+    plan('tt-north','Antenna & Equipment Installation',15,'2026-08-31','');
+    plan('tt-north','Cable Laying (DC / AC / Feeder / Fiber)',10,'2026-08-31','');
+    plan('tt-north','Earthing Work',5,'2026-08-31','');
+    plan('tt-north','Inverter Room / MCR / Shelter Construction',5,'2026-06-30','');
+    plan('tt-north','Perimeter Fencing',5,'2026-05-31','');
+    plan('tt-north','CCTV Installation',5,'2026-08-31','');
+    plan('tt-north','Testing & Commissioning',5,'2026-09-30','');
+  }
+  if(state.progress.length===0){
+    const byName = n => state.activities.find(a=>a.name===n);
+    const upd = (siteId, name, percent) => state.progress.push({ id:uid('pr'), date:todayStr(), siteId, activityId:byName(name).id, percent, remarks:'', filledBy: siteId==='site-a' ? 'Amit Verma, PM' : 'Deepak Singh, PM' });
+    upd('site-a','Site Survey & Marking',100);
+    upd('site-a','Material Receipt & Segregation',60);
+    upd('site-a','Piling / Foundation Excavation',80);
+    upd('site-a','MMS Structure Erection',45);
+    upd('site-a','Solar Panel Mounting',33);
+    upd('site-a','Panel Connectorisation / Wiring',20);
+    upd('site-a','Cable Laying (DC / AC / Feeder / Fiber)',25);
+    upd('site-a','Earthing Work',30);
+    upd('site-a','Inverter Installation',10);
+    upd('site-a','Inverter Room / MCR / Shelter Construction',40);
+    upd('site-a','Perimeter Fencing',33);
+    upd('site-a','Street Light Installation',15);
+
+    upd('tt-north','Site Survey & Marking',100);
+    upd('tt-north','Material Receipt & Segregation',70);
+    upd('tt-north','Foundation Bolts & Cast-in-Pieces',50);
+    upd('tt-north','Tower Erection (Part by Part)',20);
+    upd('tt-north','Cable Laying (DC / AC / Feeder / Fiber)',10);
+    upd('tt-north','Earthing Work',15);
+    upd('tt-north','Inverter Room / MCR / Shelter Construction',25);
+    upd('tt-north','Perimeter Fencing',40);
+    upd('tt-north','CCTV Installation',30);
+  }
+}
+
+async function loadAll(){
+  const a = adapter();
+  const savedSites = await a.load('sites');
+  if(savedSites && savedSites.length) SITES = savedSites;
+  state.activities = (await a.load('activities')) || [];
+  state.sitePlans = (await a.load('site_plans')) || [];
+  state.progress = (await a.load('progress')) || [];
+  seedIfEmpty();
+  await persistAll();
+}
+async function persistAll(){
+  const a = adapter();
+  await a.save('sites', SITES);
+  await a.save('activities', state.activities);
+  await a.save('site_plans', state.sitePlans);
+  await a.save('progress', state.progress);
+}
+
+/* ===================== RENDER: TABS ===================== */
+function renderTab(){
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===state.activeTab));
+  if(state.activeTab==='summary') renderSummary();
+  else if(state.activeTab==='update') renderUpdate();
+  else if(state.activeTab==='plan') renderPlan();
+  else if(state.activeTab==='activities') renderActivities();
+  else if(state.activeTab==='reports') renderReports();
+}
+
+/* ---------- Summary ---------- */
+function renderSummary(){
+  const sitesToShow = state.summarySite==='all' ? SITES : SITES.filter(s=>s.id===state.summarySite);
+  const overallAvg = sitesToShow.length ? Math.round(sitesToShow.reduce((s,site)=>s+siteOverallPercent(site.id),0)/sitesToShow.length) : 0;
+  let delayedCount = 0;
+  sitesToShow.forEach(site => plansForSite(site.id).forEach(p => { if(activityStatus(site.id,p)==='Delayed') delayedCount++; }));
+
+  const siteCards = sitesToShow.map(site => {
+    const pct = siteOverallPercent(site.id);
+    const plans = plansForSite(site.id).sort((a,b)=>{
+      const an = activityById(a.activityId)?.name||'', bn = activityById(b.activityId)?.name||'';
+      return an.localeCompare(bn);
+    });
+    const rows = plans.map(p => {
+      const act = activityById(p.activityId);
+      const pctA = currentPercent(site.id, p.activityId);
+      const status = activityStatus(site.id, p);
+      const statusClass = status==='Completed'?'pill-ok':status==='Delayed'?'pill-bad':status==='In Progress'?'pill-info':'';
+      return `<tr>
+        <td data-label="Activity">${act?escapeHtml(act.name):'—'}</td>
+        <td data-label="Progress"><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${pctA}%;"></span></span>${pctA}%</td>
+        <td data-label="Planned finish">${formatDate(p.plannedEnd)}</td>
+        <td data-label="Status"><span class="pill ${statusClass}">${status}</span></td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="card site-progress-card">
+        <div class="sp-head"><span class="name">${site.name}</span><span class="pct">${pct}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+        <table style="margin-top:12px;"><thead><tr><th>Activity</th><th>Progress</th><th>Planned finish</th><th>Status</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4"><div class="empty-state"><div class="glyph">◇</div>No activities in the work plan for this site yet.</div></td></tr>`}</tbody></table>
+      </div>`;
+  }).join('');
+
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <select id="summarySiteSel"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}" ${s.id===state.summarySite?'selected':''}>${s.name}</option>`).join('')}</select>
+    </div>
+    <div class="grid-summary">
+      <div class="stat"><div class="num">${overallAvg}%</div><div class="lbl">Overall progress (avg of shown sites)</div></div>
+      <div class="stat"><div class="num">${delayedCount}</div><div class="lbl">Activities delayed</div></div>
+      <div class="stat"><div class="num">${sitesToShow.length}</div><div class="lbl">Sites shown</div></div>
+    </div>
+    ${siteCards || `<div class="card"><div class="empty-state"><div class="glyph">◇</div>No sites to show.</div></div>`}
+  `;
+  el('summarySiteSel').addEventListener('change', e => { state.summarySite = e.target.value; renderSummary(); });
+}
+
+/* ---------- Daily Progress Update ---------- */
+function renderUpdate(){
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addUpdateBtn">+ Update progress</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Date</th><th>Site</th><th>Activity</th><th>% Complete</th><th>Filled by</th><th>Remarks</th></tr></thead>
+      <tbody>${renderRecentUpdates()}</tbody></table>
+    </div>`;
+  el('addUpdateBtn').addEventListener('click', openUpdateForm);
+}
+function renderRecentUpdates(){
+  const rows = [...state.progress].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,30).map(p => {
+    const act = activityById(p.activityId);
+    return `<tr>
+      <td data-label="Date">${formatDate(p.date)}</td>
+      <td data-label="Site">${siteCode(p.siteId)}</td>
+      <td data-label="Activity">${act?escapeHtml(act.name):'—'}</td>
+      <td data-label="%" class="num-cell">${p.percent}%</td>
+      <td data-label="Filled by">${escapeHtml(p.filledBy)}</td>
+      <td data-label="Remarks">${escapeHtml(p.remarks||'—')}</td>
+    </tr>`;
+  }).join('');
+  return rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No progress updates recorded yet.</div></td></tr>`;
+}
+function openUpdateForm(){
+  el('updateForm').reset();
+  el('uSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  el('uDate').value = todayStr();
+  populateUpdateActivities();
+  el('uSite').addEventListener('change', populateUpdateActivities);
+  el('uActivity').addEventListener('change', updatePreviousPercent);
+  updatePreviousPercent();
+  openModal('updateOverlay');
+}
+function populateUpdateActivities(){
+  const siteId = el('uSite').value;
+  const plans = plansForSite(siteId);
+  el('uActivity').innerHTML = plans.map(p => { const a = activityById(p.activityId); return `<option value="${p.activityId}">${a?a.name:p.activityId}</option>`; }).join('') || '<option value="">No activities in work plan — add via Work Plan tab</option>';
+  updatePreviousPercent();
+}
+function updatePreviousPercent(){
+  const siteId = el('uSite').value, activityId = el('uActivity').value;
+  const prev = activityId ? currentPercent(siteId, activityId) : 0;
+  el('uPrevious').textContent = activityId ? prev+'%' : '—';
+  el('uPercent').value = prev;
+}
+async function submitUpdateForm(ev){
+  ev.preventDefault();
+  const activityId = el('uActivity').value;
+  if(!activityId){ closeModal('updateOverlay'); return; }
+  state.progress.push({ id:uid('pr'), date:el('uDate').value, siteId:el('uSite').value, activityId,
+    percent: Math.min(100, Math.max(0, parseInt(el('uPercent').value)||0)), remarks:el('uRemarks').value, filledBy:el('uFilledBy').value });
+  await persistAll();
+  closeModal('updateOverlay');
+  renderUpdate();
+}
+
+/* ---------- Work Plan ---------- */
+function renderPlan(){
+  const rows = [...state.sitePlans].map(p => {
+    const act = activityById(p.activityId);
+    return `<tr>
+      <td data-label="Site">${siteCode(p.siteId)}</td>
+      <td data-label="Activity">${act?escapeHtml(act.name):'—'}</td>
+      <td data-label="Weight" class="num-cell">${p.weight}</td>
+      <td data-label="Planned finish">${formatDate(p.plannedEnd)}</td>
+      <td data-label="Target note">${escapeHtml(p.targetNote||'—')}</td>
+      <td data-label="Remove"><button class="btn btn-ghost btn-sm" data-plan-rm="${p.id}">Remove</button></td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-accent" id="addPlanBtn">+ Add activity to site plan</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Site</th><th>Activity</th><th>Weight</th><th>Planned finish</th><th>Target note</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No site work plan set up yet.</div></td></tr>`}</tbody></table>
+    </div>
+    <div style="margin-top:10px; font-size:11.5px; color:var(--text-dim);">Weight determines how much each activity contributes to the site's overall % complete. They don't need to add to 100 — they're relative.</div>
+  `;
+  el('addPlanBtn').addEventListener('click', openPlanForm);
+  document.querySelectorAll('[data-plan-rm]').forEach(btn => btn.addEventListener('click', async () => {
+    state.sitePlans = state.sitePlans.filter(p=>p.id!==btn.dataset.planRm);
+    await persistAll(); renderPlan();
+  }));
+}
+function openPlanForm(){
+  el('planForm').reset();
+  el('wSite').innerHTML = SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+  el('wActivity').innerHTML = state.activities.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  el('wWeight').value = 10;
+  openModal('planOverlay');
+}
+async function submitPlanForm(ev){
+  ev.preventDefault();
+  const siteId = el('wSite').value, activityId = el('wActivity').value;
+  const existing = state.sitePlans.find(p=>p.siteId===siteId && p.activityId===activityId);
+  const plan = { id: existing?existing.id:uid('sp'), siteId, activityId, weight:parseInt(el('wWeight').value)||10, plannedStart:el('wStart').value, plannedEnd:el('wEnd').value, targetNote:el('wTargetNote').value };
+  const idx = state.sitePlans.findIndex(p=>p.id===plan.id);
+  if(idx>=0) state.sitePlans[idx]=plan; else state.sitePlans.push(plan);
+  await persistAll();
+  closeModal('planOverlay');
+  renderPlan();
+}
+
+/* ---------- Activity Master ---------- */
+function renderActivities(){
+  const rows = state.activities.map(a => `
+    <tr>
+      <td data-label="Name"><b>${escapeHtml(a.name)}</b></td>
+      <td data-label="Category"><span class="pill">${a.category}</span></td>
+      <td data-label="Applicable to">${a.siteTypes.map(t=>`<span class="pill pill-info" style="margin-right:4px;">${t}</span>`).join('')}</td>
+      <td data-label="Edit"><button class="btn btn-ghost btn-sm" data-act-edit="${a.id}">Edit</button></td>
+    </tr>`).join('');
+  el('content').innerHTML = `
+    <div class="toolbar"><div class="grow"></div><button class="btn btn-ghost" id="downloadActivityTemplateBtn">Download Excel template</button><button class="btn btn-ghost" id="bulkActivityUploadBtn">Bulk upload (Excel)</button><button class="btn btn-accent" id="addActivityBtn">+ Add activity</button></div>
+    <div class="card" style="overflow-x:auto;">
+      <table><thead><tr><th>Activity</th><th>Category</th><th>Applicable to</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="4"><div class="empty-state"><div class="glyph">◇</div>No activities defined yet.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('addActivityBtn').addEventListener('click', () => openActivityForm(null));
+  el('bulkActivityUploadBtn').addEventListener('click', () => { el('bulkActivityFileInput').value=''; el('bulkActivityPreview').innerHTML=''; el('bulkActivityImportBtn').style.display='none'; openModal('bulkActivityUploadOverlay'); });
+  el('downloadActivityTemplateBtn').addEventListener('click', downloadActivityTemplate);
+  document.querySelectorAll('[data-act-edit]').forEach(btn => btn.addEventListener('click', () => openActivityForm(btn.dataset.actEdit)));
+}
+function openActivityForm(activityId){
+  state.editingActivityId = activityId;
+  el('activityForm').reset();
+  el('activityFormTitle').textContent = activityId ? 'Edit Activity' : 'Add Activity';
+  if(activityId){
+    const a = activityById(activityId);
+    el('aName').value = a.name; el('aCategory').value = a.category;
+    el('aSolar').checked = a.siteTypes.includes('Solar');
+    el('aTelecom').checked = a.siteTypes.includes('Telecom');
+    el('aKavach').checked = a.siteTypes.includes('Railway Kavach');
+  }
+  openModal('activityOverlay');
+}
+async function submitActivityForm(ev){
+  ev.preventDefault();
+  const types = [];
+  if(el('aSolar').checked) types.push('Solar');
+  if(el('aTelecom').checked) types.push('Telecom');
+  if(el('aKavach').checked) types.push('Railway Kavach');
+  const activity = { id: state.editingActivityId || uid('act'), name:el('aName').value, category:el('aCategory').value, siteTypes: types.length?types:['Solar','Telecom','Railway Kavach'] };
+  const idx = state.activities.findIndex(a=>a.id===activity.id);
+  if(idx>=0) state.activities[idx]=activity; else state.activities.push(activity);
+  await persistAll();
+  closeModal('activityOverlay');
+  renderActivities();
+}
+
+/* ---------- Bulk Upload Activities (Excel/CSV) ---------- */
+let bulkActivityParsedRows = [];
+function downloadActivityTemplate(){
+  const headers = ['Name','Category','Solar','Telecom','Railway Kavach'];
+  const sample = [
+    ['Trenching for Cable Route','Civil','Yes','Yes','Yes'],
+    ['Module Cleaning System Install','Mechanical','Yes','No','No']
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sample]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Activities');
+  XLSX.writeFile(wb, 'sitewatch-activity-template.xlsx');
+}
+function truthy(v){ const s = String(v||'').trim().toLowerCase(); return s==='yes'||s==='true'||s==='1'||s==='y'; }
+function handleBulkActivityFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const wb = XLSX.read(e.target.result, { type:'binary' });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { defval:'' });
+    const CATS = ['Civil','Mechanical','Electrical','Logistics','Security Infra','QA'];
+    bulkActivityParsedRows = rows.map(r => {
+      const get = (...keys) => { for(const k of keys){ if(r[k]!==undefined && r[k]!=='') return String(r[k]).trim(); } return ''; };
+      const name = get('Name','name');
+      let category = get('Category','category');
+      category = CATS.find(c=>c.toLowerCase()===category.toLowerCase()) || category;
+      const siteTypes = [];
+      if(truthy(get('Solar','solar'))) siteTypes.push('Solar');
+      if(truthy(get('Telecom','telecom'))) siteTypes.push('Telecom');
+      if(truthy(get('Railway Kavach','RailwayKavach','Kavach','kavach'))) siteTypes.push('Railway Kavach');
+      const errors = [];
+      if(!name) errors.push('missing name');
+      if(!CATS.includes(category)) errors.push('invalid category');
+      if(siteTypes.length===0) errors.push('no site type selected');
+      return { name, category, siteTypes, errors };
+    });
+    renderBulkActivityPreview();
+  };
+  reader.readAsBinaryString(file);
+}
+function renderBulkActivityPreview(){
+  const valid = bulkActivityParsedRows.filter(r=>r.errors.length===0);
+  const invalid = bulkActivityParsedRows.filter(r=>r.errors.length>0);
+  const rowsHtml = bulkActivityParsedRows.slice(0,25).map(r => `
+    <tr style="${r.errors.length?'color:var(--bad);':''}">
+      <td data-label="Name">${escapeHtml(r.name)||'—'}</td>
+      <td data-label="Category">${escapeHtml(r.category)||'—'}</td>
+      <td data-label="Site types">${r.siteTypes.join(', ')||'—'}</td>
+      <td data-label="Status">${r.errors.length ? escapeHtml(r.errors.join(', ')) : 'OK'}</td>
+    </tr>`).join('');
+  el('bulkActivityPreview').innerHTML = `
+    <div style="margin:12px 0; font-size:12.5px;">
+      <b style="color:var(--ok);">${valid.length} valid</b>${invalid.length ? ` · <b style="color:var(--bad);">${invalid.length} with errors (will be skipped)</b>` : ''} · ${bulkActivityParsedRows.length} rows read${bulkActivityParsedRows.length>25?' (showing first 25)':''}
+    </div>
+    <div class="card" style="overflow-x:auto; max-height:280px; overflow-y:auto; padding:0;">
+      <table><thead><tr><th>Name</th><th>Category</th><th>Site types</th><th>Status</th></tr></thead>
+      <tbody>${rowsHtml || `<tr><td colspan="4"><div class="empty-state"><div class="glyph">◇</div>No rows found in file.</div></td></tr>`}</tbody></table>
+    </div>`;
+  el('bulkActivityImportBtn').style.display = valid.length ? 'inline-block' : 'none';
+}
+async function importBulkActivityRows(){
+  const valid = bulkActivityParsedRows.filter(r=>r.errors.length===0);
+  valid.forEach(r => {
+    const existing = state.activities.find(a=>a.name.toLowerCase()===r.name.toLowerCase());
+    const activity = { id: existing?existing.id:uid('act'), name:r.name, category:r.category, siteTypes:r.siteTypes };
+    if(existing){ const idx = state.activities.findIndex(a=>a.id===existing.id); state.activities[idx]=activity; }
+    else state.activities.push(activity);
+  });
+  await persistAll();
+  closeModal('bulkActivityUploadOverlay');
+  renderActivities();
+  alert(`Imported ${valid.length} activity(ies).`);
+}
+
+/* ---------- Reports ---------- */
+function exportCsv(filename, headers, rows){
+  const esc = (v) => { const s = String(v==null?'':v); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; };
+  const csv = [headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function renderReports(){
+  if(!state.reportMode) state.reportMode = 'site';
+  el('content').innerHTML = `
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-sm" id="reportModeSite">By Site</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeActivity">By Activity</button>
+      <button class="btn btn-ghost btn-sm" id="reportModeDate">By Date Range</button>
+    </div>
+    <div id="reportBody"></div>`;
+  ['reportModeSite','reportModeActivity','reportModeDate'].forEach(id => el(id).addEventListener('click', () => {
+    state.reportMode = id==='reportModeSite'?'site':id==='reportModeActivity'?'activity':'date';
+    renderReports();
+  }));
+  const activeId = state.reportMode==='site'?'reportModeSite':state.reportMode==='activity'?'reportModeActivity':'reportModeDate';
+  el(activeId).style.background = 'var(--accent-soft)'; el(activeId).style.color = 'var(--accent)';
+  if(state.reportMode==='site') renderReportBySite();
+  else if(state.reportMode==='activity') renderReportByActivity();
+  else renderReportByDate();
+}
+
+function renderReportBySite(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpSite">${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpSiteExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpSitePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpSiteResult"></div>`;
+  el('rpSite').addEventListener('change', renderSiteReportResult);
+  el('rpSiteExportBtn').addEventListener('click', exportSiteReport);
+  el('rpSitePrintBtn').addEventListener('click', () => window.print());
+  renderSiteReportResult();
+}
+function siteReportData(){
+  const siteId = el('rpSite').value;
+  const site = siteById(siteId);
+  const plans = plansForSite(siteId);
+  return { site, plans };
+}
+function renderSiteReportResult(){
+  const { site, plans } = siteReportData();
+  const overall = siteOverallPercent(site.id);
+  const rows = plans.map(p => {
+    const act = activityById(p.activityId);
+    const pct = currentPercent(site.id, p.activityId);
+    const status = activityStatus(site.id, p);
+    return `<tr>
+      <td data-label="Activity">${act?escapeHtml(act.name):'—'}</td>
+      <td data-label="Weight" class="num-cell">${p.weight}</td>
+      <td data-label="Progress"><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${pct}%;"></span></span>${pct}%</td>
+      <td data-label="Planned finish">${formatDate(p.plannedEnd)}</td>
+      <td data-label="Status">${status}</td>
+    </tr>`;
+  }).join('');
+  el('rpSiteResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Work Progress Report — ${escapeHtml(site.name)}</div><div class="s">${site.code} · Overall ${overall}% complete · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${overall}%</div><div class="lbl">Overall site progress</div></div>
+        <div class="stat"><div class="num">${plans.filter(p=>activityStatus(site.id,p)==='Delayed').length}</div><div class="lbl">Activities delayed</div></div>
+        <div class="stat"><div class="num">${plans.filter(p=>activityStatus(site.id,p)==='Completed').length}/${plans.length}</div><div class="lbl">Activities completed</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Activity</th><th>Weight</th><th>Progress</th><th>Planned finish</th><th>Status</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5"><div class="empty-state"><div class="glyph">◇</div>No work plan set up for this site yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportSiteReport(){
+  const { site, plans } = siteReportData();
+  exportCsv(`progress-${site.code}.csv`, ['Activity','Weight','Progress %','Planned Finish','Status'],
+    plans.map(p=>{ const act=activityById(p.activityId); return [act?act.name:'', p.weight, currentPercent(site.id,p.activityId), p.plannedEnd||'', activityStatus(site.id,p)]; }));
+}
+
+function renderReportByActivity(){
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <select id="rpActivity">${state.activities.map(a=>`<option value="${a.id}">${a.name}</option>`).join('') || '<option value="">No activities yet</option>'}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpActivityExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpActivityPrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpActivityResult"></div>`;
+  el('rpActivity').addEventListener('change', renderActivityReportResult);
+  el('rpActivityExportBtn').addEventListener('click', exportActivityReport);
+  el('rpActivityPrintBtn').addEventListener('click', () => window.print());
+  renderActivityReportResult();
+}
+function activityReportRows(){
+  const activityId = el('rpActivity').value;
+  const activity = activityById(activityId);
+  const rows = state.sitePlans.filter(p=>p.activityId===activityId).map(p => {
+    const site = siteById(p.siteId);
+    const pct = currentPercent(p.siteId, activityId);
+    const status = activityStatus(p.siteId, p);
+    return { site, plan:p, pct, status };
+  });
+  return { activity, rows };
+}
+function renderActivityReportResult(){
+  const { activity, rows } = activityReportRows();
+  if(!activity){ el('rpActivityResult').innerHTML = `<div class="empty-state"><div class="glyph">◇</div>No activities to report on.</div>`; return; }
+  const avgPct = rows.length ? Math.round(rows.reduce((s,r)=>s+r.pct,0)/rows.length) : 0;
+  const tableRows = rows.map(r => `
+    <tr>
+      <td data-label="Site">${r.site?escapeHtml(r.site.name):'—'}</td>
+      <td data-label="Progress"><span class="mini-bar-track"><span class="mini-bar-fill" style="width:${r.pct}%;"></span></span>${r.pct}%</td>
+      <td data-label="Planned finish">${formatDate(r.plan.plannedEnd)}</td>
+      <td data-label="Status">${r.status}</td>
+    </tr>`).join('');
+  el('rpActivityResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Activity Progress Report — ${escapeHtml(activity.name)}</div><div class="s">${escapeHtml(activity.category)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${avgPct}%</div><div class="lbl">Average progress across sites</div></div>
+        <div class="stat"><div class="num">${rows.length}</div><div class="lbl">Sites with this activity planned</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Site</th><th>Progress</th><th>Planned finish</th><th>Status</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="4"><div class="empty-state"><div class="glyph">◇</div>This activity isn't in any site's work plan yet.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportActivityReport(){
+  const { activity, rows } = activityReportRows();
+  if(!activity) return;
+  exportCsv(`progress-activity-${activity.name.replace(/\s+/g,'-')}.csv`, ['Site','Progress %','Planned Finish','Status'],
+    rows.map(r=>[r.site?r.site.name:'', r.pct, r.plan.plannedEnd||'', r.status]));
+}
+
+function renderReportByDate(){
+  const today = todayStr();
+  const monthAgo = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+  el('reportBody').innerHTML = `
+    <div class="toolbar" style="margin-top:14px;">
+      <input type="date" id="rpFrom" value="${monthAgo}">
+      <input type="date" id="rpTo" value="${today}">
+      <select id="rpDateSite"><option value="all">All sites</option>${SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <button class="btn btn-ghost" id="rpDateExportBtn">Export CSV</button>
+      <button class="btn btn-ghost" id="rpDatePrintBtn">Print / PDF</button>
+    </div>
+    <div id="rpDateResult"></div>`;
+  ['rpFrom','rpTo','rpDateSite'].forEach(id => el(id).addEventListener('change', renderDateReportResult));
+  el('rpDateExportBtn').addEventListener('click', exportDateReport);
+  el('rpDatePrintBtn').addEventListener('click', () => window.print());
+  renderDateReportResult();
+}
+function dateReportRows(){
+  const from = el('rpFrom').value, to = el('rpTo').value, siteFilter = el('rpDateSite').value;
+  return state.progress.filter(p => p.date>=from && p.date<=to && (siteFilter==='all' || p.siteId===siteFilter)).sort((a,b)=>b.date.localeCompare(a.date));
+}
+function renderDateReportResult(){
+  const rows = dateReportRows();
+  const tableRows = rows.map(p => {
+    const act = activityById(p.activityId);
+    return `<tr>
+      <td data-label="Date">${formatDate(p.date)}</td>
+      <td data-label="Site">${siteCode(p.siteId)}</td>
+      <td data-label="Activity">${act?escapeHtml(act.name):'—'}</td>
+      <td data-label="% Complete" class="num-cell">${p.percent}%</td>
+      <td data-label="Filled by">${escapeHtml(p.filledBy)}</td>
+      <td data-label="Remarks">${escapeHtml(p.remarks||'—')}</td>
+    </tr>`;
+  }).join('');
+  el('rpDateResult').innerHTML = `
+    <div id="printArea">
+      <div class="print-header"><div class="t">Progress Update Log</div><div class="s">${escapeHtml(el('rpFrom').value)} to ${escapeHtml(el('rpTo').value)} · ${el('rpDateSite').value==='all'?'All sites':siteName(el('rpDateSite').value)} · Generated ${new Date().toLocaleDateString(undefined,{day:'2-digit',month:'short',year:'numeric'})}</div></div>
+      <div class="grid-summary">
+        <div class="stat"><div class="num">${rows.length}</div><div class="lbl">Progress updates logged</div></div>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table><thead><tr><th>Date</th><th>Site</th><th>Activity</th><th>% Complete</th><th>Filled by</th><th>Remarks</th></tr></thead>
+        <tbody>${tableRows || `<tr><td colspan="6"><div class="empty-state"><div class="glyph">◇</div>No progress updates in this date range.</div></td></tr>`}</tbody></table>
+      </div>
+    </div>`;
+}
+function exportDateReport(){
+  const rows = dateReportRows();
+  exportCsv(`progress-log-${el('rpFrom').value}-to-${el('rpTo').value}.csv`, ['Date','Site','Activity','% Complete','Filled By','Remarks'],
+    rows.map(p=>{ const act=activityById(p.activityId); return [p.date, siteCode(p.siteId), act?act.name:'', p.percent, p.filledBy, p.remarks||'']; }));
+}
+
+/* ===================== MISC ===================== */
+function openModal(id){ el(id).classList.add('show'); }
+function closeModal(id){ el(id).classList.remove('show'); }
+function updateConnPill(){
+  el('connDot').classList.toggle('on', state.connected);
+  el('connLabel').textContent = state.connected ? 'OneDrive connected' : 'Demo mode';
+  el('connectBtn').textContent = state.connected ? 'Reconnect' : 'Connect OneDrive';
+  el('demoBanner').style.display = state.connected ? 'none' : 'flex';
+}
+
+/* ===================== INIT ===================== */
+async function init(){
+  updateConnPill();
+  await loadAll();
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  if(requestedTab && document.querySelector(`.tab[data-tab="${requestedTab}"]`)) state.activeTab = requestedTab;
+  renderTab();
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { state.activeTab = t.dataset.tab; renderTab(); }));
+
+  el('updateForm').addEventListener('submit', submitUpdateForm);
+  el('planForm').addEventListener('submit', submitPlanForm);
+  el('activityForm').addEventListener('submit', submitActivityForm);
+  el('bulkActivityFileInput').addEventListener('change', (e) => handleBulkActivityFile(e.target.files[0]));
+  el('bulkActivityImportBtn').addEventListener('click', importBulkActivityRows);
+
+  el('connectBtn').addEventListener('click', connectOneDrive);
+  el('settingsBtn').addEventListener('click', () => { el('cfgClientId').value=CONFIG.clientId; el('cfgTenantId').value=CONFIG.tenantId; el('cfgDriveId').value=CONFIG.driveId; openModal('settingsOverlay'); });
+  el('saveSettingsBtn').addEventListener('click', () => {
+    CONFIG.clientId = el('cfgClientId').value.trim(); CONFIG.tenantId = el('cfgTenantId').value.trim()||'common'; CONFIG.driveId = el('cfgDriveId').value.trim();
+    closeModal('settingsOverlay');
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => btn.closest('.overlay').classList.remove('show')));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if(e.target===ov) ov.classList.remove('show'); }));
+}
+init();
+</script>
+</body>
+</html>
